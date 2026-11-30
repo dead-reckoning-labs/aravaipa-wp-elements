@@ -195,7 +195,7 @@ function arv_stats_overrides_purge_urls( $edition, $key ) {
  * the corrections option either way.
  *
  * @param string $key
- * @return array{urls: array, rocket: bool}
+ * @return array{urls: array, rocket: bool, varnish: array}
  */
 function arv_stats_overrides_purge( $key ) {
 	$editions = arv_stats_overrides_editions();
@@ -218,9 +218,40 @@ function arv_stats_overrides_purge( $key ) {
 		}
 	}
 
+	// Varnish sits in front of WP Rocket on the host (about a day's TTL), so
+	// a purged Rocket copy would still be served from it. Purge each path on
+	// the origin with the site's Host header, the same way
+	// scripts/aravaipa-cache-reset.sh does; without the Host header Varnish
+	// answers 405 and purges nothing. Non-blocking, short timeout, and a
+	// site with no Varnish just refuses the connection.
+	$varnish = array();
+
+	if ( function_exists( 'wp_remote_request' ) && apply_filters( 'arv_stats_overrides_purge_varnish', true ) ) {
+		foreach ( $urls as $url ) {
+			$host = (string) wp_parse_url( $url, PHP_URL_HOST );
+			$path = (string) wp_parse_url( $url, PHP_URL_PATH );
+
+			if ( '' === $host || '' === $path ) {
+				continue;
+			}
+
+			wp_remote_request(
+				'http://127.0.0.1' . $path,
+				array(
+					'method'   => 'PURGE',
+					'headers'  => array( 'Host' => $host ),
+					'timeout'  => 2,
+					'blocking' => false,
+				)
+			);
+			$varnish[] = $path;
+		}
+	}
+
 	return array(
-		'urls'   => $urls,
-		'rocket' => $rocket,
+		'urls'    => $urls,
+		'rocket'  => $rocket,
+		'varnish' => $varnish,
 	);
 }
 

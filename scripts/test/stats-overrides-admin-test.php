@@ -37,6 +37,10 @@ function home_url( $p = '' ) { return 'https://www.aravaiparunning.com' . $p; }
 function add_management_page( ...$a ) { $GLOBALS['MENU'] = $a; }
 function arv_results_race_slug( $name ) { return trim( preg_replace( '/[^a-z0-9]+/', '-', strtolower( trim( (string) $name ) ) ), '-' ); }
 function arv_results_store_get() { return $GLOBALS['RESULTS']; }
+function apply_filters( $tag, $v ) { return $v; }
+function wp_parse_url( $u, $c = -1 ) { return parse_url( $u, $c ); }
+$GLOBALS['VARNISH'] = array();
+function wp_remote_request( $url, $args ) { $GLOBALS['VARNISH'][] = array( $url, $args ); return array(); }
 if ( ! getenv( 'ARV_NO_ROCKET' ) ) {
 	function rocket_clean_files( $urls ) { $GLOBALS['PURGED'] = array_merge( $GLOBALS['PURGED'], (array) $urls ); }
 	function rocket_clean_post( $id ) { $GLOBALS['PURGED_POST'][] = $id; }
@@ -160,8 +164,9 @@ t(
 	in_array( 'https://www.aravaiparunning.com/race-results/kilkenny-ridge/', $GLOBALS['PURGED'], true )
 		&& in_array( 'https://www.aravaiparunning.com/results/', $GLOBALS['PURGED'], true )
 		&& in_array( 'https://www.aravaiparunning.com/results-2025/', $GLOBALS['PURGED'], true )
-		&& in_array( 84107, $GLOBALS['PURGED_POST'], true ),
-	json_encode( $GLOBALS['PURGED'] )
+		&& in_array( 84107, $GLOBALS['PURGED_POST'], true )
+		&& in_array( array( 'http://127.0.0.1/race-results/kilkenny-ridge/', array( 'method' => 'PURGE', 'headers' => array( 'Host' => 'www.aravaiparunning.com' ), 'timeout' => 2, 'blocking' => false ) ), $GLOBALS['VARNISH'], true ),
+	json_encode( array( $GLOBALS['PURGED'], $GLOBALS['VARNISH'] ) )
 );
 
 // side_by_side
