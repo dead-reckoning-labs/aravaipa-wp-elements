@@ -103,6 +103,8 @@ require_once ARV_ELEMENTS_PATH . 'includes/live-store.php';
 require_once ARV_ELEMENTS_PATH . 'includes/stats-store.php';
 // Staff corrections to winners, laid over the stats store at read time.
 require_once ARV_ELEMENTS_PATH . 'includes/stats-overrides.php';
+// Tools > Results corrections, the staff screen for the above.
+require_once ARV_ELEMENTS_PATH . 'includes/stats-overrides-admin.php';
 
 // Aravaipa's broadcasts, read live from Mountain Outpost. Loaded
 // unconditionally because it registers a shortcode, same as the live page
