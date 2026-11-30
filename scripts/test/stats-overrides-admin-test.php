@@ -39,6 +39,7 @@ function arv_results_race_slug( $name ) { return trim( preg_replace( '/[^a-z0-9]
 function arv_results_store_get() { return $GLOBALS['RESULTS']; }
 function apply_filters( $tag, $v ) { return $v; }
 function wp_parse_url( $u, $c = -1 ) { return parse_url( $u, $c ); }
+function arv_live_page_for_slug( $slug ) { return 'kilkenny_ridge-2025' === $slug ? 'https://www.aravaiparunning.com/live-results/kilkenny-ridge/' : ''; }
 $GLOBALS['VARNISH'] = array();
 function wp_remote_request( $url, $args ) { $GLOBALS['VARNISH'][] = array( $url, $args ); return array(); }
 if ( ! getenv( 'ARV_NO_ROCKET' ) ) {
@@ -109,7 +110,7 @@ function post( $extra ) {
 if ( getenv( 'ARV_NO_ROCKET' ) ) {
 	$r = arv_stats_overrides_admin_handle( post( array() ) );
 	$p = arv_stats_overrides_purge( 'kilkenny_ridge-2025' );
-	echo ( 'success' === $r['type'] && false === $p['rocket'] && ! empty( $p['urls'] ) ) ? "NOROCKET OK\n" : "NOROCKET BAD\n";
+	echo ( 'success' === $r['type'] && false === $p['rocket'] && ! empty( $p['urls'] ) && false !== strpos( $r['message'], 'WP Rocket is not active' ) && false !== strpos( $r['message'], '/race-results/kilkenny-ridge/' ) ) ? "NOROCKET OK\n" : "NOROCKET BAD\n";
 	exit( 0 );
 }
 
@@ -145,6 +146,13 @@ t( 'bad_time_rejected', $bad && array() === arv_stats_overrides_get() );
 $r = arv_stats_overrides_admin_handle( post( array( 'arv_rc_note' => '   ' ) ) );
 t( 'note_required', 'error' === $r['type'] && array() === arv_stats_overrides_get() );
 
+// note_too_long: over 200 characters is refused, and the input says so.
+$r    = arv_stats_overrides_admin_handle( post( array( 'arv_rc_note' => str_repeat( 'a', 201 ) ) ) );
+$r200 = arv_stats_override_set( 'kilkenny_ridge-2025', '25 Mile', 'women', array( 'time' => '5:00:00', 'note' => str_repeat( 'b', 200 ) ) );
+arv_stats_override_remove( 'kilkenny_ridge-2025', '25 Mile', 'women' );
+$hn   = arv_stats_overrides_admin_render( array( 'edition' => 'kilkenny_ridge-2025' ) );
+t( 'note_too_long', 'error' === $r['type'] && false !== strpos( $r['message'], '200 characters' ) && true === $r200 && array() === arv_stats_overrides_get() && (bool) preg_match( '#name="arv_rc_note"[^>]*maxlength="200"#', $hn ), json_encode( $r ) );
+
 // save_records_who_when_note
 $GLOBALS['PURGED'] = array();
 $r = arv_stats_overrides_admin_handle( post( array() ) );
@@ -158,15 +166,25 @@ t(
 	json_encode( $o )
 );
 
-// purge_race_url
+// purge_race_url, plus the live page and a notice that names every page.
 t(
 	'purge_race_url',
 	in_array( 'https://www.aravaiparunning.com/race-results/kilkenny-ridge/', $GLOBALS['PURGED'], true )
+		&& in_array( 'https://www.aravaiparunning.com/live-results/kilkenny-ridge/', $GLOBALS['PURGED'], true )
+		&& in_array( 'http://127.0.0.1/live-results/kilkenny-ridge/', array_column( $GLOBALS['VARNISH'], 0 ), true )
 		&& in_array( 'https://www.aravaiparunning.com/results/', $GLOBALS['PURGED'], true )
 		&& in_array( 'https://www.aravaiparunning.com/results-2025/', $GLOBALS['PURGED'], true )
 		&& in_array( 84107, $GLOBALS['PURGED_POST'], true )
 		&& in_array( array( 'http://127.0.0.1/race-results/kilkenny-ridge/', array( 'method' => 'PURGE', 'headers' => array( 'Host' => 'www.aravaiparunning.com' ), 'timeout' => 2, 'blocking' => false ) ), $GLOBALS['VARNISH'], true ),
 	json_encode( array( $GLOBALS['PURGED'], $GLOBALS['VARNISH'] ) )
+);
+
+// purge_notice: the success notice lists the refreshed pages.
+t(
+	'purge_notice',
+	false !== strpos( $r['message'], '/race-results/kilkenny-ridge/' ) && false !== strpos( $r['message'], '/results/' )
+		&& false !== strpos( $r['message'], '/results-2025/' ) && false !== strpos( $r['message'], '/live-results/kilkenny-ridge/' ) && 0 === strpos( $r['message'], 'Correction saved. Refreshed: ' ),
+	$r['message']
 );
 
 // side_by_side

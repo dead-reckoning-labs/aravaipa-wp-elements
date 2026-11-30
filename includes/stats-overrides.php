@@ -23,6 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 define( 'ARV_STATS_OVERRIDES_OPTION', 'arv_race_stats_overrides' );
+define( 'ARV_STATS_OVERRIDES_NOTE_MAX', 200 );
 
 /**
  * Every correction, keyed as above.
@@ -133,6 +134,11 @@ function arv_stats_override_set( $key, $distance, $division, $fields ) {
 
 	if ( '' === $note ) {
 		return 'Add a short note saying why and where the correct value came from.';
+	}
+
+	$note_len = function_exists( 'mb_strlen' ) ? mb_strlen( $note ) : strlen( $note );
+	if ( $note_len > ARV_STATS_OVERRIDES_NOTE_MAX ) {
+		return 'Keep the note to ' . ARV_STATS_OVERRIDES_NOTE_MAX . ' characters or fewer.';
 	}
 
 	$row = array( 'note' => $note );

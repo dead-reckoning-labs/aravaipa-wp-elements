@@ -176,6 +176,18 @@ function arv_stats_overrides_purge_urls( $edition, $key ) {
 		$year = preg_match( '/(\d{4})$/', (string) $key, $m ) ? $m[1] : '';
 	}
 
+	// The race's branded live results page reads arv_stats_store_find() for
+	// its winners, so it shows the correction too. Board slugs map to it
+	// through the live page meta (see includes/live-autopages.php); archive
+	// keys have no board slug and no live page.
+	$is_board = is_array( $edition ) ? ( 'board' === $edition['source'] ) : ( false === strpos( (string) $key, '|' ) );
+	if ( $is_board && function_exists( 'arv_live_page_for_slug' ) ) {
+		$live_page = (string) arv_live_page_for_slug( (string) $key );
+		if ( '' !== $live_page ) {
+			$urls[] = $live_page;
+		}
+	}
+
 	$urls[] = $home . '/results/';
 
 	if ( preg_match( '/^\d{4}$/', (string) $year ) ) {
@@ -256,6 +268,35 @@ function arv_stats_overrides_purge( $key ) {
 }
 
 /**
+ * Plain sentence naming the pages refreshed by arv_stats_overrides_purge().
+ *
+ * @param array $purged Return value of arv_stats_overrides_purge().
+ * @return string
+ */
+function arv_stats_overrides_purge_notice( $purged ) {
+	$paths = array();
+
+	foreach ( (array) ( isset( $purged['urls'] ) ? $purged['urls'] : array() ) as $url ) {
+		$path    = function_exists( 'wp_parse_url' ) ? wp_parse_url( $url, PHP_URL_PATH ) : parse_url( $url, PHP_URL_PATH );
+		$paths[] = ( is_string( $path ) && '' !== $path ) ? $path : (string) $url;
+	}
+
+	if ( empty( $paths ) ) {
+		return __( 'No results pages needed refreshing.', 'aravaipa-elements' );
+	}
+
+	$list = implode( ', ', $paths );
+
+	if ( empty( $purged['rocket'] ) ) {
+		/* translators: %s: comma separated page paths */
+		return sprintf( __( 'WP Rocket is not active, so there was no page cache to clear. Pages that show it: %s.', 'aravaipa-elements' ), $list );
+	}
+
+	/* translators: %s: comma separated page paths */
+	return sprintf( __( 'Refreshed: %s.', 'aravaipa-elements' ), $list );
+}
+
+/**
  * Handle a save or remove post. Returns a notice, or null when the request
  * was not a corrections post.
  *
@@ -304,8 +345,8 @@ function arv_stats_overrides_admin_handle( $post ) {
 		if ( ! $ok ) {
 			return array( 'type' => 'error', 'message' => __( 'There was no correction to remove.', 'aravaipa-elements' ) );
 		}
-		arv_stats_overrides_purge( $key );
-		return array( 'type' => 'success', 'message' => __( 'Correction removed. The timing board value shows again.', 'aravaipa-elements' ) );
+		$purged = arv_stats_overrides_purge( $key );
+		return array( 'type' => 'success', 'message' => __( 'Correction removed. The timing board value shows again.', 'aravaipa-elements' ) . ' ' . arv_stats_overrides_purge_notice( $purged ) );
 	}
 
 	if ( 'save' !== $action ) {
@@ -335,9 +376,9 @@ function arv_stats_overrides_admin_handle( $post ) {
 		return array( 'type' => 'error', 'message' => $result );
 	}
 
-	arv_stats_overrides_purge( $key );
+	$purged = arv_stats_overrides_purge( $key );
 
-	return array( 'type' => 'success', 'message' => __( 'Correction saved. The results pages show it now.', 'aravaipa-elements' ) );
+	return array( 'type' => 'success', 'message' => __( 'Correction saved.', 'aravaipa-elements' ) . ' ' . arv_stats_overrides_purge_notice( $purged ) );
 }
 
 /**
@@ -495,7 +536,7 @@ function arv_stats_overrides_render_edition( $e, $search ) {
 			$h .= '<input type="hidden" name="arv_rc_division" value="' . esc_attr( $division ) . '">';
 			$h .= '<input type="text" name="arv_rc_name" placeholder="' . esc_attr__( 'Name', 'aravaipa-elements' ) . '" value="' . esc_attr( $o && isset( $o['name'] ) ? $o['name'] : '' ) . '"> ';
 			$h .= '<input type="text" name="arv_rc_time" size="9" pattern="\d{1,3}:[0-5]\d:[0-5]\d" title="' . esc_attr__( 'H:MM:SS, for example 4:23:16', 'aravaipa-elements' ) . '" placeholder="H:MM:SS" value="' . esc_attr( $o && isset( $o['time'] ) ? $o['time'] : '' ) . '"> ';
-			$h .= '<input type="text" name="arv_rc_note" required placeholder="' . esc_attr__( 'Why, and the source', 'aravaipa-elements' ) . '" value="' . esc_attr( $o ? $o['note'] : '' ) . '"> ';
+			$h .= '<input type="text" name="arv_rc_note" required maxlength="' . (int) ARV_STATS_OVERRIDES_NOTE_MAX . '" placeholder="' . esc_attr__( 'Why, and the source', 'aravaipa-elements' ) . '" value="' . esc_attr( $o ? $o['note'] : '' ) . '"> ';
 			$h .= '<button type="submit" class="button button-primary" name="arv_rc_action" value="save">' . esc_html__( 'Save', 'aravaipa-elements' ) . '</button>';
 			if ( $o ) {
 				$h .= ' <button type="submit" class="button" name="arv_rc_action" value="remove" formnovalidate>' . esc_html__( 'Remove', 'aravaipa-elements' ) . '</button>';
