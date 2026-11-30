@@ -2,10 +2,11 @@
 /**
  * Read-only check that a winner correction survives a timing board refresh.
  *
- * Run on the site, from the WordPress root:
+ * Not in the plugin zip (build.sh ships only what WordPress runs). Copy it
+ * to the server and run it from the WordPress root with the plugin active:
  *
- *   wp eval-file wp-content/plugins/aravaipa-elements/scripts/wp-eval/stats-overrides-check.php
- *   wp eval-file .../stats-overrides-check.php kilkenny_ridge-2025 "25 Mile" men
+ *   wp eval-file /tmp/stats-overrides-check.php
+ *   wp eval-file /tmp/stats-overrides-check.php kilkenny_ridge-2025 "25 Mile" men
  *
  * Nothing is written. The refresh is real code (arv_stats_store_set() with
  * fresh board data for the edition) but runs against an in-memory copy:
