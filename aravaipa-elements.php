@@ -3,7 +3,7 @@
  * Plugin Name:       Aravaipa Elements
  * Plugin URI:        https://github.com/dead-reckoning-labs/aravaipa-wp-elements
  * Description:       Custom Cornerstone elements for aravaiparunning.com: race hero, distance cards, event timeline, partner grid, countdown and region map. Replaces the hand-built blocks currently rebuilt on every race page.
- * Version:           0.107.0
+ * Version:           0.107.1
  * Author:            Dead Reckoning Labs
  * Author URI:        https://deadreckoninglabs.com
  * License:           GPL-2.0-or-later
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'ARV_ELEMENTS_VERSION', '0.107.0' );
+define( 'ARV_ELEMENTS_VERSION', '0.107.1' );
 define( 'ARV_ELEMENTS_PATH', plugin_dir_path( __FILE__ ) );
 define( 'ARV_ELEMENTS_URL', plugin_dir_url( __FILE__ ) );
 
@@ -101,6 +101,10 @@ require_once ARV_ELEMENTS_PATH . 'includes/live-store.php';
 // uses, so it has to load after it: arv_stats_store_find() reads the slug
 // out of a race's live URL with arv_live_store_slug().
 require_once ARV_ELEMENTS_PATH . 'includes/stats-store.php';
+// Staff corrections to winners, laid over the stats store at read time.
+require_once ARV_ELEMENTS_PATH . 'includes/stats-overrides.php';
+// Tools > Results corrections, the staff screen for the above.
+require_once ARV_ELEMENTS_PATH . 'includes/stats-overrides-admin.php';
 
 // Aravaipa's broadcasts, read live from Mountain Outpost. Loaded
 // unconditionally because it registers a shortcode, same as the live page

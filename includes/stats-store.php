@@ -45,10 +45,16 @@ function arv_stats_store_get() {
 /**
  * One event's stats, found by the live URL an archive row carries.
  *
+ * Staff corrections (includes/stats-overrides.php) are laid over the
+ * board's copy here, at read time, so a refresh never undoes them. Pass
+ * $apply false to read the board's own values, as the corrections screen
+ * does to show them side by side.
+ *
  * @param string $live_url
+ * @param bool   $apply Whether to apply staff corrections.
  * @return array|null
  */
-function arv_stats_store_find( $live_url ) {
+function arv_stats_store_find( $live_url, $apply = true ) {
 	$slug = arv_live_store_slug( $live_url );
 
 	if ( '' === $slug ) {
@@ -56,8 +62,13 @@ function arv_stats_store_find( $live_url ) {
 	}
 
 	$stats = arv_stats_store_get();
+	$entry = isset( $stats[ $slug ] ) ? $stats[ $slug ] : null;
 
-	return isset( $stats[ $slug ] ) ? $stats[ $slug ] : null;
+	if ( $apply && null !== $entry && function_exists( 'arv_stats_apply_overrides' ) ) {
+		$entry = arv_stats_apply_overrides( $slug, $entry );
+	}
+
+	return $entry;
 }
 
 /**
@@ -412,8 +423,14 @@ function arv_stats_for_row( $row ) {
 		isset( $row['iso'] ) ? $row['iso'] : ''
 	);
 	$stats  = arv_archive_stats_store_get();
+	$entry  = ( '' !== $key && isset( $stats[ $key ] ) ) ? $stats[ $key ] : null;
 
-	return ( '' !== $key && isset( $stats[ $key ] ) ) ? $stats[ $key ] : null;
+	// Staff corrections apply to archive editions too, keyed name|iso.
+	if ( null !== $entry && function_exists( 'arv_stats_apply_overrides' ) ) {
+		$entry = arv_stats_apply_overrides( $key, $entry );
+	}
+
+	return $entry;
 }
 
 /**
