@@ -63,12 +63,16 @@ function t( $name, $cond, $detail = '' ) {
 	}
 }
 
-// Live-shaped store: Kilkenny Ridge 2025, 25 Mile men Shane Skiff 4:23:16.
+// Live-shaped store: Kilkenny Ridge 2025, 25 Mile men Shane Skiff 4:23:16,
+// plus one archive edition.
 arv_stats_store_set(
 	array(
 		array( 'slug' => 'kilkenny_ridge-2025', 'finishers' => 120, 'winners' => array( array( 'distance' => '25 Mile', 'men' => array( 'name' => 'Shane Skiff', 'time' => '4:23:16' ), 'women' => array( 'name' => 'W One', 'time' => '5:00:00' ) ) ) ),
 		array( 'slug' => 'other-2025', 'finishers' => 5 ),
 	)
+);
+arv_archive_stats_store_set(
+	array( array( 'name' => 'Mesquite Canyon Trail Runs', 'iso' => '2010-03-20', 'finishers' => 62, 'winners' => array( array( 'distance' => '50K', 'men' => array( 'name' => 'Jason Griffiths', 'time' => '4:10:00' ) ) ) ) )
 );
 $GLOBALS['WRITES'] = 0;
 $snapshot          = $GLOBALS['ARV_OPTIONS'];
@@ -79,23 +83,37 @@ function run_check( $args ) {
 	return ob_get_clean();
 }
 
-// 1. No saved correction: a temporary in-memory one is used.
+// 1. No saved correction, no args: nothing to check, no false pass.
 $out = run_check( array() );
+t( 'none_saved', false !== strpos( $out, 'Nothing to check' ) && false === strpos( $out, 'OVERRIDE SURVIVES REFRESH' ) );
+
+// 2. Args with no saved correction: a temporary in-memory one is used.
+$out = run_check( array( 'kilkenny_ridge-2025', '25 Mile', 'men' ) );
 echo $out;
 t( 'temporary_survives', false !== strpos( $out, 'OVERRIDE SURVIVES REFRESH' ) && false !== strpos( $out, '0:00:01' ) && false !== strpos( $out, 'Shane Skiff' ) );
 t( 'nothing_written', 0 === $GLOBALS['WRITES'] && $snapshot === $GLOBALS['ARV_OPTIONS'] && empty( array_filter( $GLOBALS['FILTERS'] ) ) );
 
-// 2. A saved correction, then the check (fresh board data through the real setter).
+// 3. Two saved corrections, one board and one archive: no args walks both.
 arv_stats_override_set( 'kilkenny_ridge-2025', '25 Mile', 'men', array( 'time' => '3:59:59', 'note' => 'test' ) );
+arv_stats_override_set( 'mesquite canyon trail runs|2010-03-20', '50K', 'men', array( 'name' => 'Jason Griffith', 'note' => 'spelling' ) );
 $snapshot          = $GLOBALS['ARV_OPTIONS'];
 $GLOBALS['WRITES'] = 0;
-$out               = run_check( array( 'kilkenny_ridge-2025', '25 Mile', 'men' ) );
+$out               = run_check( array() );
 echo $out;
-t( 'saved_survives', false !== strpos( $out, 'OVERRIDE SURVIVES REFRESH' ) && false !== strpos( $out, '3:59:59' ) && 0 === $GLOBALS['WRITES'] && $snapshot === $GLOBALS['ARV_OPTIONS'] );
+t(
+	'board_override_survives',
+	false !== strpos( $out, 'OVERRIDE SURVIVES REFRESH kilkenny_ridge-2025 / 25 Mile / men' ) && false !== strpos( $out, '3:59:59' ) && false !== strpos( $out, '"Shane Skiff","time":"4:23:16"' )
+);
+t(
+	'archive_override_survives',
+	false !== strpos( $out, 'OVERRIDE SURVIVES REFRESH mesquite canyon trail runs|2010-03-20 / 50K / men' ) && false !== strpos( $out, 'Jason Griffiths' ) && false !== strpos( $out, '"Jason Griffith"' )
+);
+t( 'walk_nothing_written', 0 === $GLOBALS['WRITES'] && $snapshot === $GLOBALS['ARV_OPTIONS'] && false !== strpos( $out, 'ALL OK' ) && false === strpos( $out, 'FAIL' ) && empty( array_filter( $GLOBALS['FILTERS'] ) ) );
 
-// 3. Unknown edition reports a failure rather than a pass.
-$out = run_check( array( 'nope-2025' ) );
-t( 'unknown_fails', false === strpos( $out, 'OVERRIDE SURVIVES REFRESH' ) && false !== strpos( $out, 'No board entry' ) );
+// 4. A correction for an edition that no store has reports FAIL.
+arv_stats_override_set( 'nope-2025', '10K', 'men', array( 'time' => '0:40:00', 'note' => 'x' ) );
+$out = run_check( array() );
+t( 'unknown_fails', false !== strpos( $out, 'FAIL nope-2025' ) && false === strpos( $out, 'ALL OK' ) && ! empty( $GLOBALS['ARV_CHECK_FAILED'] ) );
 
 if ( $failed ) {
 	echo "$failed FAILED\n";
