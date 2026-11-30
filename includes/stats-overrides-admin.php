@@ -415,7 +415,7 @@ function arv_stats_overrides_admin_render( $get, $notice = null ) {
 	$h .= '<p>' . esc_html__( 'Fix a race winner\'s name or time when the timing board has it wrong. Corrections sit on top of the timing data, so the nightly refresh never undoes them. Every correction needs a short note saying why and where the right value came from.', 'aravaipa-elements' ) . '</p>';
 
 	if ( is_array( $notice ) ) {
-		$h .= '<div class="notice notice-' . ( 'success' === $notice['type'] ? 'success' : 'error' ) . '"><p>' . esc_html( $notice['message'] ) . '</p></div>';
+		$h .= '<div class="notice notice-' . ( 'success' === $notice['type'] ? 'success' : 'error' ) . '" style="border-left-width:1px"><p>' . esc_html( $notice['message'] ) . '</p></div>';
 	}
 
 	if ( '' !== $key && isset( $editions[ $key ] ) ) {
@@ -423,7 +423,7 @@ function arv_stats_overrides_admin_render( $get, $notice = null ) {
 	}
 
 	if ( '' !== $key ) {
-		$h .= '<div class="notice notice-error"><p>' . esc_html__( 'That race edition was not found.', 'aravaipa-elements' ) . '</p></div>';
+		$h .= '<div class="notice notice-error" style="border-left-width:1px"><p>' . esc_html__( 'That race edition was not found.', 'aravaipa-elements' ) . '</p></div>';
 	}
 
 	$h .= '<form method="get" action="' . esc_url( admin_url( 'tools.php' ) ) . '">';
