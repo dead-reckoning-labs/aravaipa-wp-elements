@@ -209,6 +209,9 @@ function arv_results_shortcode( $atts ) {
 		get_option( ARV_RESULTS_OPTION, array() ),
 		function_exists( 'arv_race_store_get' ) ? arv_race_store_get() : array(),
 		get_option( 'arv_race_stats', array() ),
+		// Staff winner corrections are laid over the stats at read time, so
+		// a saved correction has to change the fingerprint too.
+		get_option( 'arv_race_stats_overrides', array() ),
 		function_exists( 'get_queried_object_id' ) ? get_queried_object_id() : 0,
 		function_exists( 'get_query_var' ) ? get_query_var( 'arv_race' ) : '',
 		// Which races are running right now: see arv_results_live_signature().

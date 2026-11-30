@@ -101,6 +101,8 @@ require_once ARV_ELEMENTS_PATH . 'includes/live-store.php';
 // uses, so it has to load after it: arv_stats_store_find() reads the slug
 // out of a race's live URL with arv_live_store_slug().
 require_once ARV_ELEMENTS_PATH . 'includes/stats-store.php';
+// Staff corrections to winners, laid over the stats store at read time.
+require_once ARV_ELEMENTS_PATH . 'includes/stats-overrides.php';
 
 // Aravaipa's broadcasts, read live from Mountain Outpost. Loaded
 // unconditionally because it registers a shortcode, same as the live page
