@@ -211,7 +211,8 @@ ok( ! isset( $rows['Pass Mountain'] ), 'past race left out' );
 ok( ! isset( $rows['Merry Vertmas'] ) && false === strpos( $html, 'Worldwide' ), 'virtual (Worldwide) race left out' );
 
 ok( 'racegoat' === $rows['Coldwater Hundred']['mode'] && 'coldwater-hundred' === $rows['Coldwater Hundred']['slug'], 'Coldwater: in feed, slug from its race page widget, RaceGoat row' );
-ok( false !== strpos( $html, 'data-racegoat-volunteer-signup="coldwater-hundred" data-racegoat-theme="host" data-racegoat-branding="none" data-racegoat-title="none"' ), 'Coldwater panel carries the inline volunteer signup widget markup' );
+ok( false !== strpos( $html, 'data-racegoat-volunteer-signup="coldwater-hundred" data-racegoat-theme="host" data-racegoat-branding="none"></div>' ), 'Coldwater panel carries the inline volunteer signup widget markup, with the widget title on' );
+ok( false === strpos( $html, 'data-racegoat-title=' ), 'no data-racegoat-title on any panel: the widget shows its Volunteer: <race> title' );
 ok( 'https://racegoat.com/events/coldwater-hundred/volunteer' === $rows['Coldwater Hundred']['href'], 'Coldwater button falls back to its RaceGoat shift board without scripts' );
 ok( 'racegoat' === $rows['Ram Party']['mode'] && 'ram-party-2027' === $rows['Ram Party']['slug'], 'slug from a RaceGoat register URL' );
 ok( 'racegoat' === $rows['Sinister Night Rides']['mode'] && 'sinister-night-rides-2027' === $rows['Sinister Night Rides']['slug'], 'slug from an exact name match in the same month of the feed' );
@@ -245,15 +246,15 @@ foreach ( array( 'Devil After Dark', 'Run <b>Around</b> Tucson' ) as $home ) {
 ok( false === strpos( $html, 'data-arv-vol-frame="' . $IV . '"' ), 'the iVolunteer home page is never framed' );
 foreach ( array( 'Coldwater Hundred' => 'coldwater-hundred', 'Ram Party' => 'ram-party-2027', 'Sinister Night Rides' => 'sinister-night-rides-2027', 'Mountain Ridge Trail Race' => 'mountain-ridge-2027' ) as $name => $slug ) {
 	$r = $rows[ $name ];
-	ok( $r['toggle'] && '' === $r['frame'] && array( 'https://racegoat.com/events/' . $slug . '/volunteer' ) === $r['full'], "$name: RaceGoat widget panel plus Open full page to racegoat.com/events/$slug/volunteer" );
-	ok( preg_match( '#</template><div class="arv-vol__slot"></div><a class="arv-vol__full"#', $r['html'] ) === 1, "$name: Open full page sits under the widget slot" );
+	ok( $r['toggle'] && '' === $r['frame'] && array() === $r['full'], "$name: RaceGoat widget panel, no Open full page link" );
+	ok( preg_match( '#</template><div class="arv-vol__slot"></div></div>#', $r['html'] ) === 1, "$name: the panel ends at the widget slot" );
 }
 $js = file_get_contents( ARV_ELEMENTS_PATH . 'assets/aravaipa-volunteer.js' );
 $odd = arv_vol_rows( array( array( 'post_id' => 77, 'name' => 'Odd Code', 'iso' => '2027-02-01', 'location' => 'Mesa, AZ', 'register' => '', 'page' => '', 'volunteer_url' => $IV . 'x?a="><script>' ) ), '2026-11-17', $now );
 ok( 1 === count( $odd ) && empty( $odd[0]['ivol_own'] ), 'an iVolunteer URL that is not a plain event code is never framed' );
 ok( false !== strpos( $js, 'IVOL + encodeURIComponent(m[1])' ) && false === strpos( $js, 'f.src = src' ), 'script rebuilds the frame src from the event code on our iVolunteer site only' );
 $fulls = substr_count( $html, '>Open full page</a>' );
-ok( 6 === $fulls, "Open full page on every inline panel: 4 RaceGoat + 2 own-event iVolunteer (got $fulls)" );
+ok( 2 === $fulls, "Open full page only on the 2 own-event iVolunteer panels, none on the 4 RaceGoat panels (got $fulls)" );
 $js = file_get_contents( ARV_ELEMENTS_PATH . 'assets/aravaipa-volunteer.js' );
 ok( false !== strpos( $js, 'createElement("iframe")' ) && false !== strpos( $js, 'data-arv-vol-frame' ) && false !== strpos( $js, '"title"' ), 'script makes the iVolunteer iframe on open, with a title' );
 ok( false === strpos( $js, 'sandbox' ), 'no sandbox on the iVolunteer iframe (its forms and payment popups need the full page)' );
