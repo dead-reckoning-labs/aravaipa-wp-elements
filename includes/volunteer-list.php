@@ -21,7 +21,8 @@
  *     "Sign up on iVolunteer" link to the home page, never a frame of the
  *     whole home page and never another race's event.
  *
- * Every inline panel ends with a small "Open full page" link (new tab).
+ * Inline iVolunteer panels end with a small "Open full page" link (new tab).
+ * RaceGoat widget panels do not: the widget carries its own title and flow.
  *
  * A race flips from iVolunteer to RaceGoat on its own the first time it
  * shows up in the feed: nothing here names a race.
@@ -509,8 +510,8 @@ function arv_vol_render( $args = array() ) {
 			// Inline signup form (racegoat PR 1736): guests sign up right here; the
 			// confirmation link comes by email. Allowed POST origins are the two
 			// aravaiparunning.com hosts.
-			$h .= '<template><div data-racegoat-volunteer-signup="' . esc_attr( $row['rg_slug'] ) . '" data-racegoat-theme="host" data-racegoat-branding="none" data-racegoat-title="none"></div></template>';
-			$h .= '<div class="arv-vol__slot"></div>' . $full;
+			$h .= '<template><div data-racegoat-volunteer-signup="' . esc_attr( $row['rg_slug'] ) . '" data-racegoat-theme="host" data-racegoat-branding="none"></div></template>';
+			$h .= '<div class="arv-vol__slot"></div>';
 			$h .= '</div>';
 		} elseif ( ! empty( $row['ivol_own'] ) ) {
 			// The script makes the iframe on first open, so no iVolunteer
