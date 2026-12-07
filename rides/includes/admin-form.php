@@ -62,7 +62,7 @@ function rides_form_labels() {
 		'event.register_headline' => 'Registration heading',
 		'event.register_note' => 'Registration note',
 		'event.mail_in'     => 'Mail-in entry link',
-		'event.distances'   => 'Distances and categories',
+		'event.distances'   => 'Distance details on the page',
 		'event.distance_note' => 'Note under distances',
 		'event.stats'       => 'Quick stats',
 		'event.schedule'    => 'Schedule tables',
@@ -353,6 +353,22 @@ function rides_form_list( $items, $name, $key, $id, $blank ) {
  * @return string
  */
 function rides_form_list_item( $item, $name, $key, $id, $pos ) {
+	if ( rides_form_is_cells( $item ) ) { // A table row like [ label, value ]: cells side by side.
+		$cells = '<input type="hidden" name="' . esc_attr( $name . '[__t]' ) . '" value="l"><div class="rides-cells">';
+		foreach ( $item as $j => $cell ) {
+			$cn     = $name . '[items][' . $j . ']';
+			$cells .= '<input type="hidden" name="' . esc_attr( $cn . '[__pos]' ) . '" value="' . (int) $j . '">'
+				. '<input type="hidden" name="' . esc_attr( $cn . '[__t]' ) . '" value="s">'
+				. '<input type="text" class="rides-cell" aria-label="' . esc_attr( 0 === $j ? 'Label' : 'Value' ) . '" name="' . esc_attr( $cn . '[v]' ) . '" value="' . esc_attr( $cell ) . '">';
+		}
+		$cells .= '</div>';
+		return '<li class="rides-item"><input type="hidden" class="rides-pos" name="' . esc_attr( $name . '[__pos]' ) . '" value="' . esc_attr( (string) $pos ) . '">'
+			. '<input type="hidden" class="rides-del" name="' . esc_attr( $name . '[__del]' ) . '" value="0">'
+			. '<div class="rides-item-body">' . $cells . '</div>'
+			. '<div class="rides-item-tools"><button type="button" class="button button-small rides-up" aria-label="Move up">&uarr;</button>'
+			. '<button type="button" class="button button-small rides-down" aria-label="Move down">&darr;</button>'
+			. '<button type="button" class="button button-small button-link-delete rides-remove">Remove</button></div></li>';
+	}
 	return '<li class="rides-item"><input type="hidden" class="rides-pos" name="' . esc_attr( $name . '[__pos]' ) . '" value="' . esc_attr( (string) $pos ) . '">'
 		. '<input type="hidden" class="rides-del" name="' . esc_attr( $name . '[__del]' ) . '" value="0">'
 		. '<div class="rides-item-body">' . rides_form_node( $item, $name, 'paras' === $key || 'a' === $key || 'intro' === $key ? $key : '', $id ) . '</div>'
@@ -624,4 +640,22 @@ function rides_admin_render_edit( $slug ) {
 	}
 	$h .= '</div></div></div></div></div></div>';
 	return $h;
+}
+
+/**
+ * Is a value a short row of text cells (a [label, value] pair or similar)?
+ *
+ * @param mixed $v Value.
+ * @return bool
+ */
+function rides_form_is_cells( $v ) {
+	if ( ! is_array( $v ) || ! $v || ! array_is_list( $v ) || count( $v ) > 4 ) {
+		return false;
+	}
+	foreach ( $v as $c ) {
+		if ( ! is_string( $c ) || strlen( $c ) > 200 ) {
+			return false;
+		}
+	}
+	return true;
 }
