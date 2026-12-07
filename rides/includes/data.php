@@ -14,18 +14,22 @@ if ( ! defined( 'RIDES_DIR' ) ) {
  * @return array
  */
 function rides_data( $name ) {
-	static $cache = array();
-	if ( isset( $cache[ $name ] ) ) {
-		return $cache[ $name ];
+	if ( isset( $GLOBALS['rides_data_cache'][ $name ] ) ) {
+		return $GLOBALS['rides_data_cache'][ $name ];
 	}
-	$file = RIDES_DIR . '/data/' . $name . '.json';
-	$data = array();
-	if ( preg_match( '#^[a-z0-9/_-]+$#', $name ) && is_readable( $file ) ) {
-		$decoded = json_decode( (string) file_get_contents( $file ), true );
-		$data    = is_array( $decoded ) ? $decoded : array();
+	$data = function_exists( 'rides_store_lookup' ) ? rides_store_lookup( $name ) : null;
+	if ( null === $data ) {
+		$data = rides_data_file( $name );
 	}
-	$cache[ $name ] = $data;
+	$GLOBALS['rides_data_cache'][ $name ] = $data;
 	return $data;
+}
+
+/**
+ * Forget the per-request rides_data() cache (after a save, or between tests).
+ */
+function rides_data_flush() {
+	$GLOBALS['rides_data_cache'] = array();
 }
 
 /**
