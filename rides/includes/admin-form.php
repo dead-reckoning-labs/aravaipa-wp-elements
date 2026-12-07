@@ -522,3 +522,106 @@ function rides_form_collect( $post ) {
 	}
 	return array( rides_form_side( $rides['event'] ), rides_form_side( $rides['row'] ) );
 }
+
+/**
+ * Preview link for an event: its page address with the preview token. Only built for edit_rides users.
+ *
+ * @param string $url Page address.
+ * @return string '' when there is no address or token.
+ */
+function rides_admin_preview_url( $url ) {
+	if ( ! current_user_can( RIDES_CAP ) || '' === (string) $url ) {
+		return '';
+	}
+	$token = (string) get_option( 'rides_preview_token', '' );
+	if ( strlen( $token ) < 16 ) {
+		return '';
+	}
+	return $url . ( false === strpos( $url, '?' ) ? '?' : '&' ) . 'rides_preview=' . rawurlencode( $token );
+}
+
+/**
+ * The edit screen for one event.
+ *
+ * @param string $slug Slug.
+ * @return string HTML.
+ */
+function rides_admin_render_edit( $slug ) {
+	if ( ! current_user_can( RIDES_CAP ) ) {
+		return '';
+	}
+	$draft = rides_store_draft( $slug );
+	$live  = rides_store_live( $slug );
+	$rec   = $draft ? $draft : $live;
+	if ( ! $rec ) {
+		return '<div class="wrap"><h1>Rides</h1><p>That ride was not found. <a href="' . esc_url( rides_admin_url() ) . '">Back to all rides</a></p></div>';
+	}
+	$errors = array();
+	$kept   = function_exists( 'get_transient' ) ? get_transient( 'rides_form_' . get_current_user_id() . '_' . $slug ) : false;
+	if ( is_array( $kept ) && is_array( $kept['event'] ?? null ) && is_array( $kept['row'] ?? null ) ) { // What was typed before a failed save.
+		$rec['event'] = $kept['event'];
+		$rec['row']   = $kept['row'];
+		$errors       = (array) ( $kept['errors'] ?? array() );
+		delete_transient( 'rides_form_' . get_current_user_id() . '_' . $slug );
+	}
+	$post  = esc_url( admin_url( 'admin-post.php' ) );
+	$name  = (string) ( $rec['row']['name'] ?? $slug );
+	$prev  = rides_admin_preview_url( (string) ( $rec['row']['url'] ?? '' ) );
+	ob_start();
+	rides_admin_notice();
+	$h  = '<div class="wrap rides-admin rides-edit"><h1 class="wp-heading-inline">Edit ride: ' . esc_html( $name ) . '</h1> '
+		. '<a href="' . esc_url( rides_admin_url() ) . '" class="page-title-action">All rides</a><hr class="wp-header-end">' . ob_get_clean();
+	if ( $errors ) {
+		$h .= '<div class="notice notice-error"><p>Please fix these fields:</p><ul class="ul-disc">';
+		foreach ( $errors as $field => $msg ) {
+			$h .= '<li><code>' . esc_html( (string) $field ) . '</code> ' . esc_html( (string) $msg ) . '</li>';
+		}
+		$h .= '</ul></div>';
+	}
+	$state = $draft ? 'You are editing an unpublished draft. The live page still shows the last published version.' : 'You are editing the live version. Saving makes a draft first; nothing changes on the site until you publish.';
+	$h    .= '<p class="description">' . esc_html( $state ) . ' Dates are never moved automatically: a past ride stays past until you change it.</p>';
+	if ( isset( $_GET['rides_open_preview'] ) && $prev ) { // phpcs:ignore WordPress.Security.NonceVerification
+		$h .= '<p><a class="button" target="_blank" rel="noopener" href="' . esc_url( $prev ) . '">Open the preview</a></p>';
+	}
+	$h .= '<div id="poststuff"><div id="post-body" class="metabox-holder columns-2"><div id="post-body-content">'
+		. '<form method="post" action="' . $post . '" id="rides-edit-form" class="rides-form">'
+		. rides_admin_hidden( 'save', rides_editor_nonce_action( $slug ) )
+		. '<input type="hidden" name="slug" value="' . esc_attr( $slug ) . '"><input type="hidden" name="rides_json" value="">'
+		. rides_form_fields( $rec['event'], $rec['row'] )
+		. '</form></div><div id="postbox-container-1" class="postbox-container">';
+
+	// Publish box.
+	$h .= '<div class="postbox rides-publish"><h2 class="hndle">Publish</h2><div class="inside">'
+		. '<p><button type="submit" form="rides-edit-form" class="button" name="rides_action" value="save">Save draft</button></p>'
+		. ( $prev ? '<p><button type="submit" form="rides-edit-form" class="button" name="rides_then_preview" value="1">Save draft and preview</button></p>' : '<p class="description">Preview needs a page address and the preview key.</p>' )
+		. ( $draft && $prev ? '<p><a class="button-link" target="_blank" rel="noopener" href="' . esc_url( $prev ) . '">Preview the saved draft</a></p>' : '' )
+		. '<p><button type="submit" form="rides-edit-form" class="button button-primary" name="rides_action" value="save_publish">Publish</button></p>'
+		. '<p class="description">' . ( $live && ! empty( $live['modified'] ) ? esc_html( 'Last published by ' . ( $live['user'] ? $live['user'] : 'someone' ) . ', ' . rides_admin_time( (int) $live['modified'] ) ) : 'Showing the original version.' ) . '</p>';
+	if ( $draft ) {
+		$h .= '<form method="post" action="' . $post . '">' . rides_admin_hidden( 'discard', rides_editor_nonce_action( $slug ) )
+			. '<input type="hidden" name="slug" value="' . esc_attr( $slug ) . '"><button type="submit" class="button-link button-link-delete">Throw away this draft</button></form>';
+	}
+	$h .= '</div></div>';
+
+	// History box.
+	$revs = rides_store_revisions( $slug );
+	$h   .= '<div class="postbox rides-history"><h2 class="hndle">History</h2><div class="inside">';
+	if ( ! $revs ) {
+		$h .= '<p class="description">Earlier versions show here after the first publish. The last 10 are kept.</p>';
+	} else {
+		$h .= '<ol class="rides-revs">';
+		foreach ( $revs as $i => $r ) {
+			$who = ! empty( $r['shipped'] ) ? 'Original version' : ( ( $r['user'] ? $r['user'] : 'Someone' ) . ', ' . rides_admin_time( (int) $r['modified'] ) );
+			$h  .= '<li><span>' . esc_html( $who ) . '</span><form method="post" action="' . $post . '">' . rides_admin_hidden( 'restore', rides_editor_nonce_action( $slug ) )
+				. '<input type="hidden" name="slug" value="' . esc_attr( $slug ) . '"><input type="hidden" name="rev" value="' . (int) $i . '">'
+				. '<button type="submit" class="button button-small">Restore</button></form></li>';
+		}
+		$h .= '</ol>';
+	}
+	if ( rides_store_published( $slug ) && rides_store_shipped_record( $slug ) ) {
+		$h .= '<form method="post" action="' . $post . '">' . rides_admin_hidden( 'revert', rides_editor_nonce_action( $slug ) )
+			. '<input type="hidden" name="slug" value="' . esc_attr( $slug ) . '"><button type="submit" class="button-link">Go back to the original version</button></form>';
+	}
+	$h .= '</div></div></div></div></div></div>';
+	return $h;
+}

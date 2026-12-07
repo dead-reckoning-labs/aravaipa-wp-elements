@@ -585,6 +585,13 @@ check( 'edit.media_url', $mp_ok && $url_ok && $data_rejected, "picker=$mp_ok url
 $xss = rides_form_fields( array( 'name' => '<script>alert(1)</script>', 'kicker' => '"><img src=x onerror=1>' ), array( 'slug' => 'x', 'name' => '<script>x</script>', 'status' => 'upcoming' ) );
 check( 'edit.escaped', false === stripos( $xss, '<script' ) && false === stripos( $xss, '<img src=x' ) && false !== strpos( $xss, '&lt;script&gt;' ) );
 
+// Edit screen renders with the actions and the rollover note.
+fresh();
+$GLOBALS['rides_options']['rides_preview_token'] = 'tok-0123456789abcdef';
+rides_store_save_draft( 'sinister', shipped( 'events/sinister' ), row_for( 'sinister' ), $who );
+$page = rides_admin_render_edit( 'sinister' );
+check( 'edit.screen', false !== strpos( $page, 'Save draft' ) && false !== strpos( $page, '>Publish<' ) && false !== strpos( $page, 'rides_preview=tok-0123456789abcdef' ) && false !== strpos( $page, 'never moved automatically' ) && false !== strpos( $page, 'Sponsors' ) && false !== strpos( $page, 'Choose from Media Library' ), json_encode( array( strpos( $page, 'Save draft' ), strpos( $page, '>Publish<' ), strpos( $page, 'rides_preview=' ), strpos( $page, 'never moved' ), strpos( $page, 'Sponsors' ), strpos( $page, 'Choose from' ), substr( $page, 0, 300 ) ) ) );
+
 // ---------------------------------------------------------------- rollover.*
 fresh();
 $ev = shipped( 'events/frenzy-hills' );
