@@ -48,6 +48,69 @@ function plugins_url( $path, $file ) {
 	return 'https://aravaiparides.com/wp-content/plugins/aravaipa-rides/' . ltrim( $path, '/' );
 }
 
+// Roles, users, nonces, HTTP and cache stubs.
+class Rides_Test_Role {
+	public $caps = array();
+	public function has_cap( $c ) {
+		return ! empty( $this->caps[ $c ] );
+	}
+	public function add_cap( $c ) {
+		$this->caps[ $c ] = true;
+	}
+}
+$GLOBALS['rides_roles'] = array(
+	'administrator' => new Rides_Test_Role(),
+	'editor'        => new Rides_Test_Role(),
+	'author'        => new Rides_Test_Role(),
+	'subscriber'    => new Rides_Test_Role(),
+);
+$GLOBALS['rides_user'] = (object) array( 'ID' => 7, 'display_name' => 'Matthew Van Loan', 'role' => 'editor' );
+function get_role( $r ) {
+	return $GLOBALS['rides_roles'][ $r ] ?? null;
+}
+function wp_get_current_user() {
+	return $GLOBALS['rides_user'];
+}
+function current_user_can( $cap ) {
+	$role = get_role( $GLOBALS['rides_user']->role );
+	return $role && $role->has_cap( $cap );
+}
+function wp_create_nonce( $action ) {
+	return substr( md5( 'n|' . $action . '|' . $GLOBALS['rides_user']->ID ), 0, 10 );
+}
+function wp_verify_nonce( $n, $action ) {
+	return is_string( $n ) && hash_equals( wp_create_nonce( $action ), $n ) ? 1 : false;
+}
+$GLOBALS['rides_purges']      = array();
+$GLOBALS['rides_cache_flush'] = 0;
+$GLOBALS['rides_http_fail']   = false;
+$GLOBALS['rides_errlog']      = array();
+function wp_cache_flush() {
+	$GLOBALS['rides_cache_flush']++;
+	return true;
+}
+function wp_remote_request( $url, $args ) {
+	$GLOBALS['rides_purges'][] = array( $url, $args );
+	if ( 'throw' === $GLOBALS['rides_http_fail'] ) {
+		throw new RuntimeException( 'boom' );
+	}
+	return $GLOBALS['rides_http_fail'] ? array( 'error' => true ) : array( 200, '' );
+}
+function is_wp_error( $r ) {
+	return is_array( $r ) && ! empty( $r['error'] );
+}
+function wp_remote_retrieve_response_code( $r ) {
+	return $r[0] ?? 0;
+}
+function has_action( $h ) {
+	return ! empty( $GLOBALS['rides_hooks'][ $h ] );
+}
+function do_action( $h ) {
+	foreach ( $GLOBALS['rides_hooks'][ $h ] ?? array() as $cb ) {
+		$cb();
+	}
+}
+
 require dirname( __DIR__ ) . '/aravaipa-rides.php';
 
 $GLOBALS['rides_fails'] = 0;
@@ -267,5 +330,71 @@ $revs2 = rides_store_revisions( 'stunner' );
 check( 'rev.restore', ! $r_err && 'Edit 7' === rides_data( 'events/stunner' )['kicker'] && 'Edit 12' === $revs2[0]['event']['kicker'] && 10 === count( $revs2 ) && 7 === rides_store_published( 'stunner' )['user_id'] );
 $v_err = rides_store_revert_shipped( 'stunner', $who );
 check( 'rev.revert_shipped', ! $v_err && rides_data( 'events/stunner' ) === shipped( 'events/stunner' ) && rides_data( 'rides' ) === shipped( 'rides' ) && 'Edit 7' === rides_store_revisions( 'stunner' )[0]['event']['kicker'] && ! in_array( 'stunner', rides_store_slugs(), true ) );
+
+// ---------------------------------------------------------------- cap.*
+fresh();
+rides_editor_maybe_upgrade();
+check( 'cap.roles', get_role( 'administrator' )->has_cap( 'edit_rides' ) && get_role( 'editor' )->has_cap( 'edit_rides' ) && ! get_role( 'author' )->has_cap( 'edit_rides' ) && ! get_role( 'subscriber' )->has_cap( 'edit_rides' ) && RIDES_VERSION === get_option( 'rides_caps_version' ) && in_array( 'rides_editor_maybe_upgrade', $GLOBALS['rides_hooks']['admin_init'] ?? array(), true ) );
+
+function post_for( $slug, $event, $row, $nonce = null ) {
+	return array(
+		'slug'             => $slug,
+		'_wpnonce'         => null === $nonce ? wp_create_nonce( 'rides_edit_' . $slug ) : $nonce,
+		'rides_event_json' => json_encode( $event ),
+		'rides_row_json'   => json_encode( $row ),
+	);
+}
+$ev           = shipped( 'events/adrenaline' );
+$rw           = row_for( 'adrenaline' );
+$ev['kicker'] = 'Cap test';
+$snap         = $GLOBALS['rides_options'];
+$GLOBALS['rides_user'] = (object) array( 'ID' => 9, 'display_name' => 'Some Author', 'role' => 'author' );
+$denied = true;
+foreach ( array( 'save', 'save_publish', 'publish', 'restore', 'revert', 'discard' ) as $a ) {
+	$res    = rides_editor_handle( $a, post_for( 'adrenaline', $ev, $rw ) );
+	$denied = $denied && ! $res['ok'] && isset( $res['errors']['access'] );
+}
+check( 'cap.denied', $denied && $GLOBALS['rides_options'] === $snap );
+$GLOBALS['rides_user'] = (object) array( 'ID' => 7, 'display_name' => 'Matthew Van Loan', 'role' => 'editor' );
+$bad1 = rides_editor_handle( 'save_publish', post_for( 'adrenaline', $ev, $rw, 'nope' ) );
+$bad2 = rides_editor_handle( 'save_publish', array( 'rides_event_json' => json_encode( $ev ), 'rides_row_json' => json_encode( $rw ), 'slug' => 'adrenaline' ) );
+$bad3 = rides_editor_handle( 'save_publish', post_for( 'adrenaline', $ev, $rw, wp_create_nonce( 'rides_edit_tonto' ) ) );
+$unchanged = $GLOBALS['rides_options'] === $snap;
+$good = rides_editor_handle( 'save_publish', post_for( 'adrenaline', $ev, $rw ) );
+check( 'cap.nonce', ! $bad1['ok'] && isset( $bad1['errors']['nonce'] ) && ! $bad2['ok'] && ! $bad3['ok'] && $unchanged && $good['ok'] && 'Cap test' === rides_data( 'events/adrenaline' )['kicker'] );
+
+// ---------------------------------------------------------------- cache.*
+fresh();
+$GLOBALS['rides_purges']      = array();
+$GLOBALS['rides_cache_flush'] = 0;
+$breeze = 0;
+add_action( 'breeze_clear_all_cache', function () use ( &$breeze ) { $breeze++; } );
+$ev['kicker'] = 'Purge test';
+rides_editor_handle( 'save', post_for( 'adrenaline', $ev, $rw ) );
+$after_save = count( $GLOBALS['rides_purges'] );
+rides_editor_handle( 'publish', post_for( 'adrenaline', $ev, $rw ) );
+$hosts = array_map( fn( $p ) => $p[1]['headers']['Host'] ?? '', $GLOBALS['rides_purges'] );
+$ok    = 0 === $after_save && 1 === $GLOBALS['rides_cache_flush'] && 1 === $breeze
+	&& array( 'aravaiparides.com', 'www.aravaiparides.com' ) === $hosts;
+foreach ( $GLOBALS['rides_purges'] as $p ) {
+	$ok = $ok && 'http://127.0.0.1/.*' === $p[0] && 'PURGE' === $p[1]['method'] && 'regex' === $p[1]['headers']['X-Purge-Method'];
+}
+$n = count( $GLOBALS['rides_purges'] );
+rides_editor_handle( 'restore', post_for( 'adrenaline', $ev, $rw ) + array( 'rev' => 0 ) );
+$n2 = count( $GLOBALS['rides_purges'] );
+rides_editor_handle( 'revert', post_for( 'adrenaline', $ev, $rw ) );
+$ok = $ok && $n2 === $n + 2 && count( $GLOBALS['rides_purges'] ) === $n2 + 2;
+check( 'cache.purged_on_publish', $ok, json_encode( $hosts ) . " save=$after_save flush={$GLOBALS['rides_cache_flush']} breeze=$breeze" );
+
+$prev_log = ini_set( 'error_log', '/dev/null' );
+$GLOBALS['rides_http_fail'] = true;
+$ev['kicker'] = 'Fail 1';
+$r1 = rides_editor_handle( 'save_publish', post_for( 'adrenaline', $ev, $rw ) );
+$GLOBALS['rides_http_fail'] = 'throw';
+$ev['kicker'] = 'Fail 2';
+$r2 = rides_editor_handle( 'save_publish', post_for( 'adrenaline', $ev, $rw ) );
+$GLOBALS['rides_http_fail'] = false;
+ini_set( 'error_log', (string) $prev_log );
+check( 'cache.purge_failure_safe', $r1['ok'] && $r2['ok'] && 'Fail 2' === rides_data( 'events/adrenaline' )['kicker'] );
 
 exit( $GLOBALS['rides_fails'] ? 1 : 0 );

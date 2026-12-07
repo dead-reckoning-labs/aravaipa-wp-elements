@@ -17,6 +17,7 @@ define( 'RIDES_DIR', __DIR__ );
 
 require_once RIDES_DIR . '/includes/store.php';
 require_once RIDES_DIR . '/includes/validate.php';
+require_once RIDES_DIR . '/includes/editor-actions.php';
 require_once RIDES_DIR . '/includes/data.php';
 require_once RIDES_DIR . '/includes/community.php';
 require_once RIDES_DIR . '/includes/render.php';
@@ -24,4 +25,8 @@ require_once RIDES_DIR . '/includes/schema.php';
 
 if ( function_exists( 'add_filter' ) ) {
 	require_once RIDES_DIR . '/includes/wp.php';
+	add_action( 'admin_init', 'rides_editor_maybe_upgrade' );
+	if ( function_exists( 'register_activation_hook' ) ) {
+		register_activation_hook( __FILE__, 'rides_editor_grant_caps' );
+	}
 }
