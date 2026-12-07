@@ -168,4 +168,52 @@ $got    = slugs_of( rides_data( 'rides' ) );
 $rest   = array_values( array_diff( slugs_of( shipped( 'rides' ) ), $want_first ) );
 check( 'store.order', $got === array_merge( $want_first, $rest ), 'got ' . implode( ',', $got ) );
 
+// ---------------------------------------------------------------- validate.shipped_ok
+$errs = array();
+foreach ( shipped_slugs() as $slug ) {
+	$e = rides_validate_event( shipped( 'events/' . $slug ), row_for( $slug ) );
+	if ( $e ) {
+		$errs[ $slug ] = $e;
+	}
+}
+check( 'validate.shipped_ok', ! $errs, json_encode( $errs ) );
+
+// ---------------------------------------------------------------- validate.rejects_bad
+$base_e = shipped( 'events/sinister' );
+$base_r = row_for( 'sinister' );
+$cases  = array(
+	'bad date'       => array( $base_e, array( 'date' => '2027-13-40' ) + $base_r, 'row.date' ),
+	'bad end date'   => array( $base_e, array( 'date' => '2027-03-14', 'end_date' => '2027-03-13' ) + $base_r, 'row.end_date' ),
+	'bad status'     => array( $base_e, array( 'status' => 'live' ) + $base_r, 'row.status' ),
+	'missing name'   => array( $base_e, array( 'name' => '  ' ) + $base_r, 'row.name' ),
+	'wrong type'     => array( array( 'faq' => 'not a list' ) + $base_e, $base_r, 'event.faq' ),
+	'year type'      => array( $base_e, array( 'year' => '2027' ) + $base_r, 'row.year' ),
+	'bad slug'       => array( $base_e, array( 'slug' => 'Bad Slug!' ) + $base_r, 'row.slug' ),
+	'data uri'       => array( array( 'sponsors' => array( array( 'name' => 'X', 'logo' => 'data:image/png;base64,AAAA' ) ) ) + $base_e, $base_r, 'event.sponsors.0.logo' ),
+	'base64 in text' => array( array( 'kicker' => 'x;base64,AAAA' ) + $base_e, $base_r, 'event.kicker' ),
+	'javascript url' => array( array( 'live' => array( 'href' => 'javascript:alert(1)', 'label' => 'x' ) ) + $base_e, $base_r, 'event.live.href' ),
+	'js register'    => array( $base_e, array( 'register' => array( 'JavaScript:alert(1)' ) ) + $base_r, 'row.register.0' ),
+);
+$missed = array();
+foreach ( $cases as $label => $c ) {
+	$e = rides_validate_event( $c[0], $c[1] );
+	if ( ! isset( $e[ $c[2] ] ) ) {
+		$missed[] = "$label (" . json_encode( $e ) . ')';
+	}
+}
+check( 'validate.rejects_bad', ! $missed, 'not rejected: ' . implode( '; ', $missed ) );
+
+// ---------------------------------------------------------------- validate.never_stores
+fresh();
+put_record( 'sinister', $base_e, $base_r );
+$before = $GLOBALS['rides_options'];
+$all_rejected = true;
+foreach ( $cases as $label => $c ) {
+	$all_rejected = $all_rejected && (bool) rides_store_save_draft( 'sinister', $c[0], $c[1], array( 'id' => 1, 'name' => 'T' ) );
+}
+$untouched = $GLOBALS['rides_options'] === $before;
+$good      = ! rides_store_save_draft( 'sinister', $base_e, $base_r, array( 'id' => 1, 'name' => 'T' ) )
+	&& isset( $GLOBALS['rides_options'][ RIDES_OPT_DRAFT . 'sinister' ] );
+check( 'validate.never_stores', $all_rejected && $untouched && $good, "rejected=$all_rejected untouched=$untouched good_saves=$good" );
+
 exit( $GLOBALS['rides_fails'] ? 1 : 0 );

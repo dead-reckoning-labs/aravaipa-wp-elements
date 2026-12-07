@@ -16,6 +16,7 @@ define( 'RIDES_VERSION', '0.1.12' );
 define( 'RIDES_DIR', __DIR__ );
 
 require_once RIDES_DIR . '/includes/store.php';
+require_once RIDES_DIR . '/includes/validate.php';
 require_once RIDES_DIR . '/includes/data.php';
 require_once RIDES_DIR . '/includes/community.php';
 require_once RIDES_DIR . '/includes/render.php';

@@ -20,6 +20,7 @@ if ( ! defined( 'RIDES_DIR' ) ) {
 const RIDES_OPT_EVENT  = 'rides_event_';
 const RIDES_OPT_SLUGS  = 'rides_stored_slugs';
 const RIDES_OPT_ORDER  = 'rides_order';
+const RIDES_OPT_DRAFT  = 'rides_draft_';
 
 /**
  * Is a slug safe to use in a file name and an option name.
@@ -221,4 +222,42 @@ function rides_store_record_for_read( $slug ) {
 		}
 	}
 	return $rec;
+}
+
+/**
+ * Encode a record for storage.
+ *
+ * @param array $rec Record.
+ * @return string
+ */
+function rides_store_encode( $rec ) {
+	return (string) json_encode( $rec, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
+}
+
+/**
+ * Save a draft for one event after validation. Invalid input is never stored.
+ *
+ * @param string $slug  Slug the editor opened (must match the row slug).
+ * @param mixed  $event Event data.
+ * @param mixed  $row   rides.json row.
+ * @param array  $who   { id: int, name: string }.
+ * @return array Errors (field => message); empty on success.
+ */
+function rides_store_save_draft( $slug, $event, $row, $who = array() ) {
+	$errors = rides_validate_event( $event, $row );
+	if ( ! $errors && ( ! rides_valid_slug( $slug ) || ( $row['slug'] ?? '' ) !== $slug ) ) {
+		$errors['row.slug'] = 'does not match the event being edited';
+	}
+	if ( $errors ) {
+		return $errors;
+	}
+	$rec = array(
+		'event'    => $event,
+		'row'      => $row,
+		'modified' => time(),
+		'user_id'  => (int) ( $who['id'] ?? 0 ),
+		'user'     => (string) ( $who['name'] ?? '' ),
+	);
+	update_option( RIDES_OPT_DRAFT . $slug, rides_store_encode( $rec ), false );
+	return array();
 }
