@@ -457,7 +457,7 @@ foreach ( array( '', 'blend' ) as $lk ) {
 	$sec = substr( $sec, 0, strpos( $sec, 'id="distances"' ) );
 	ok( false !== strpos( $sec, 'rides-register" href="https://ultrasignup.com/register.aspx?eid=19341"' ), "$lb trail-run Register keeps the eid=19341 href" );
 	ok( false !== strpos( $sec, 'href="https://caltopo.com/m/V0T3EQM"' ) && false !== strpos( $sec, 'href="https://live.aravaiparunning.com/#/prickly_pedal_run-2026"' ), "$lb trail-run has the course map and 2026 results" );
-	ok( false !== strpos( $sec, '<td class="is-tba">TBA</td>' ) && 2 === substr_count( $sec, '>TBA<' ), "$lb unknown facts show as TBA" );
+	ok( false !== strpos( $sec, '<td class="is-tba">TBA</td>' ) && count( array_filter( $ppd['trail_run']['facts'], function ( $f ) { return 'TBA' === $f[1]; } ) ) === substr_count( $sec, '>TBA<' ), "$lb unknown facts show as TBA" );
 	ok( false !== strpos( $sec, '9:00 AM' ) && false !== strpos( $sec, '883 feet' ) && false !== strpos( $sec, 'Pipeline Cove' ) && false !== strpos( $sec, 'Troy Gresham, 1:33:51 (2026)' ), "$lb trail-run facts rendered" );
 	ok( 0 === preg_match( '/\x{2014}|&m' . 'dash;/u', $sec ), "$lb trail-run has no em dash" );
 	preg_match_all( '#class="rides-btn rides-register[^"]*" href="([^"]+)"#', $tp, $rm2 );
@@ -471,6 +471,60 @@ ok( '' === rides_event_trail_run( array( 'trail_run' => array( 'title' => 'x' ) 
 foreach ( array( 'insomniac', 'big-woody', 'adrenaline', 'tonto', 'group-rides' ) as $os ) {
 	ok( false === strpos( rides_render_layout( 'event:' . $os, $ectx + array( 'look' => 'blend' ) ), 'trail-run' ), "$os has no trail-run section" );
 }
+
+// 0.1.12: schema.org Event JSON-LD (ld+json) on event pages, from rides.json.
+function rides_ld( $html ) {
+	if ( ! preg_match( '#<script type="application/ld\+json">(.+?)</script>#s', $html, $m ) ) {
+		return null;
+	}
+	return json_decode( $m[1], true );
+}
+$ld_need = array( '@context', '@type', 'name', 'startDate', 'endDate', 'eventStatus', 'eventAttendanceMode', 'location', 'url', 'organizer' );
+$ld_n    = 0;
+foreach ( rides_events( null, true ) as $le ) {
+	$d = rides_schema_event( $le, 'https://aravaiparides.com/wp-content/plugins/aravaipa-rides/' );
+	if ( empty( $le['date'] ) ) {
+		ok( null === $d, "{$le['slug']} without a date prints no Event" );
+		continue;
+	}
+	$ld_n++;
+	$j = rides_ld( rides_schema_script( $d ) );
+	ok( is_array( $j ), "{$le['slug']} ld+json decodes" );
+	foreach ( $ld_need as $k ) {
+		ok( isset( $j[ $k ] ) && '' !== $j[ $k ], "{$le['slug']} ld+json has $k" );
+	}
+	ok( 'SportsEvent' === $j['@type'] && $le['date'] === $j['startDate'] && $j['endDate'] >= $j['startDate'], "{$le['slug']} type and dates" );
+	ok( 'Place' === $j['location']['@type'] && 'PostalAddress' === $j['location']['address']['@type'] && 'US' === $j['location']['address']['addressCountry'] && ! empty( $j['location']['address']['addressLocality'] ) && ! empty( $j['location']['address']['addressRegion'] ) && ! empty( $j['location']['name'] ), "{$le['slug']} location Place with address" );
+	ok( 'Aravaipa Running' === $j['organizer']['name'] && 'https://aravaiparunning.com' === $j['organizer']['url'], "{$le['slug']} organizer" );
+	ok( isset( $j['offers']['url'] ) && 0 === strpos( $j['offers']['url'], 'https://' ) && 'https://schema.org/InStock' === $j['offers']['availability'], "{$le['slug']} offers url" );
+	ok( ! empty( $j['image'] ) && false !== strpos( $j['image'], 'assets/heroes/' ), "{$le['slug']} image" );
+	ok( 0 === preg_match( '/\x{2014}/u', rides_schema_script( $d ) ), "{$le['slug']} ld+json has no em dash" );
+}
+ok( $ld_n >= 7, "dated rides get an Event ($ld_n)" );
+$st = rides_schema_event_for_path( 'https://aravaiparides.com/stunner-night-rides/' );
+ok( $st && 'stunner' === $st['slug'], 'stunner-night-rides path matches the stunner event' );
+ok( null === rides_schema_event_for_path( '/stunner/' ) && null === rides_schema_event_for_path( '/' ) && null === rides_schema_event_for_path( '/moonrise-mtb/' ), 'old, home and unknown paths match no event' );
+ok( 'Fountain Hills' === rides_schema_event( array_merge( $st, array( 'location' => array( 'venue' => 'X', 'city' => 'Fountain Hills, AZ' ) ) ) )['location']['address']['addressLocality'], 'city split into locality' );
+$cx = rides_schema_event( array( 'slug' => 'x', 'name' => 'X', 'date' => '2027-01-02', 'end_date' => '2027-01-03', 'status' => 'cancelled', 'url' => 'https://aravaiparides.com/x/', 'register' => array(), 'events_register' => 'https://aravaiparides.com/x/' ) );
+ok( 'https://schema.org/EventCancelled' === $cx['eventStatus'] && '2027-01-03' === $cx['endDate'] && ! isset( $cx['offers'] ) && ! isset( $cx['image'] ), 'cancelled, end date, no offers for a self link, no image without a hero' );
+ok( 'https://schema.org/EventPostponed' === rides_schema_event( array( 'date' => '2027-01-02', 'postponed' => true ) )['eventStatus'], 'postponed status' );
+// wp_head: by request path, independent of the v2 layout meta; silent on unknown and noindexed pages.
+$GLOBALS['rides_q'] = array( 'id' => 999, 'singular' => true, 'front' => false );
+$GLOBALS['rides_meta'] = array();
+$_SERVER['REQUEST_URI'] = '/stunner-night-rides/?utm_source=x';
+$head = run_action( 'wp_head' );
+$hj   = rides_ld( $head );
+ok( 1 === substr_count( $head, 'application/ld+json' ) && $hj && 'Stunner Night Rides' === $hj['name'] && 'https://racegoat.com/events/stunner-night-rides-2027' === $hj['offers']['url'], 'wp_head prints one Event on the stunner page without layout meta' );
+$_SERVER['REQUEST_URI'] = '/some-other-page/';
+ok( false === strpos( run_action( 'wp_head' ), 'ld+json' ), 'no JSON-LD on an unknown page' );
+function arides_cleanup_hidden_ids() { // Declared at compile time: only id 998 is hidden.
+	return array( 998 );
+}
+$GLOBALS['rides_q'] = array( 'id' => 998, 'singular' => true, 'front' => false );
+$_SERVER['REQUEST_URI'] = '/stunner-night-rides/';
+ok( false === strpos( run_action( 'wp_head' ), 'ld+json' ), 'no JSON-LD on a noindexed page' );
+unset( $_SERVER['REQUEST_URI'] );
+$GLOBALS['rides_q'] = array( 'id' => 0, 'singular' => true, 'front' => false );
 
 echo "$count checks, $fails failed\n";
 exit( $fails ? 1 : 0 );
