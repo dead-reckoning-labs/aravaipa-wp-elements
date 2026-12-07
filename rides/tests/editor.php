@@ -210,6 +210,64 @@ function slugs_of( $rides ) {
 	return array_column( $rides['events'], 'slug' );
 }
 
+/**
+ * Post a rendered form the way a browser would: successful controls only (checked boxes,
+ * selected options, no <template> content), then pack them like admin.js does.
+ */
+function form_post( $html ) {
+	$doc = new DOMDocument();
+	libxml_use_internal_errors( true );
+	$doc->loadHTML( '<?xml encoding="utf-8"?><div>' . $html . '</div>' );
+	libxml_clear_errors();
+	$pairs = array();
+	$xp    = new DOMXPath( $doc );
+	foreach ( $xp->query( '//input | //textarea | //select' ) as $el ) {
+		for ( $p = $el->parentNode; $p; $p = $p->parentNode ) {
+			if ( 'template' === $p->nodeName ) {
+				continue 2;
+			}
+		}
+		$name = $el->getAttribute( 'name' );
+		if ( '' === $name ) {
+			continue;
+		}
+		if ( 'input' === $el->nodeName ) {
+			$type = strtolower( $el->getAttribute( 'type' ) );
+			if ( 'checkbox' === $type && ! $el->hasAttribute( 'checked' ) ) {
+				continue;
+			}
+			$val = $el->getAttribute( 'value' );
+		} elseif ( 'textarea' === $el->nodeName ) {
+			$val = $el->textContent;
+		} else {
+			$val = '';
+			foreach ( $el->getElementsByTagName( 'option' ) as $o ) {
+				if ( $o->hasAttribute( 'selected' ) ) {
+					$val = $o->getAttribute( 'value' );
+				}
+			}
+		}
+		$pairs[] = array( $name, $val );
+	}
+	// Build the nested array (later value wins, like PHP).
+	$out = array();
+	foreach ( $pairs as $pv ) {
+		preg_match_all( '/\[([^\]]*)\]/', $pv[0], $m );
+		$base  = strstr( $pv[0], '[', true );
+		$base  = false === $base ? $pv[0] : $base;
+		$ref   = &$out[ $base ];
+		foreach ( $m[1] as $seg ) {
+			if ( ! is_array( $ref ) ) {
+				$ref = array();
+			}
+			$ref = &$ref[ $seg ];
+		}
+		$ref = $pv[1];
+		unset( $ref );
+	}
+	return $out;
+}
+
 // ---------------------------------------------------------------- store.fallback
 fresh();
 $bad   = array();
@@ -472,6 +530,60 @@ $ti     = array_search( 'tonto', $before, true );
 $mv     = rides_admin_handle_list( 'move', array( 'slug' => 'tonto', 'dir' => 'up', '_wpnonce' => wp_create_nonce( 'rides_order' ) ) );
 $after  = array_column( rides_admin_rows(), 'slug' );
 check( 'admin.reorder', $mv['ok'] && $ti > 0 && 'tonto' === $after[ $ti - 1 ] && $before[ $ti - 1 ] === $after[ $ti ] && count( $after ) === count( $before ) );
+
+// ---------------------------------------------------------------- edit.*
+fresh();
+$bad = array();
+foreach ( shipped_slugs() as $slug ) {
+	$ev   = shipped( 'events/' . $slug );
+	$rw   = row_for( $slug );
+	$post = form_post( rides_form_fields( $ev, $rw ) );
+	list( $e2, $r2 ) = rides_form_collect( $post );
+	list( $e3, $r3 ) = rides_form_collect( array( 'rides_json' => json_encode( $post['rides'] ) ) );
+	if ( $e2 !== $ev || $r2 !== $rw || $e3 !== $ev || $r3 !== $rw ) {
+		$bad[] = $slug;
+	}
+}
+check( 'edit.roundtrip_all', 12 === count( shipped_slugs() ) && ! $bad, 'not lossless: ' . implode( ',', $bad ) );
+
+$ev   = shipped( 'events/sinister' );
+$rw   = row_for( 'sinister' );
+$post = form_post( rides_form_fields( $ev, $rw ) );
+$faq  = &$post['rides']['event']['keys']['faq']['items'];
+$n    = count( $faq );
+$faq[0]['__pos'] = $n + 5;                                      // Move the first question to the end.
+$faq[1]['__del'] = '1';                                          // Remove the second.
+$faq['new1'] = array( '__pos' => '-1', '__t' => 'o', 'keys' => array( 'q' => array( '__t' => 's', 'v' => 'New question' ), 'a' => array( '__t' => 'l', 'items' => array( array( '__pos' => 0, '__t' => 's', 'v' => 'New answer' ) ) ) ) ); // Add at the top.
+unset( $faq );
+list( $e2 ) = rides_form_collect( $post );
+$want = $ev['faq'];
+$first = array_shift( $want );
+array_shift( $want );
+$want = array_merge( array( array( 'q' => 'New question', 'a' => array( 'New answer' ) ) ), $want, array( $first ) );
+check( 'edit.repeater_ops', $n >= 3 && $e2['faq'] === $want && ! rides_validate_event( $e2, $rw ) );
+
+// Empty sponsors list still offers a template row with name, logo and link.
+$html_sp = rides_form_fields( array( 'name' => 'X', 'sponsors' => array() ), array( 'slug' => 'x', 'name' => 'X', 'status' => 'upcoming' ) );
+$post = form_post( rides_form_fields( $ev, $rw ) );
+$sp   = $post['rides']['event']['keys']['sponsors']['items'] ?? null;
+$mp_ok = false !== strpos( $html_sp, 'rides-media-pick' ) && false !== strpos( $html_sp, '[keys][logo][v]' );
+if ( is_array( $sp ) && $sp ) {
+	$first_key = array_key_first( $sp );
+	$sp[ $first_key ]['keys']['logo']['v'] = 'https://aravaiparides.com/wp-content/uploads/2026/12/sponsor.png';
+	$post['rides']['event']['keys']['sponsors']['items'] = $sp;
+	list( $e2, $r2 ) = rides_form_collect( $post );
+	$url_ok = 'https://aravaiparides.com/wp-content/uploads/2026/12/sponsor.png' === $e2['sponsors'][0]['logo'] && ! rides_validate_event( $e2, $r2 );
+	$sp[ $first_key ]['keys']['logo']['v'] = 'data:image/png;base64,iVBORw0KGgo=';
+	$post['rides']['event']['keys']['sponsors']['items'] = $sp;
+	list( $e3, $r3 ) = rides_form_collect( $post );
+	$data_rejected = isset( rides_validate_event( $e3, $r3 )['event.sponsors.0.logo'] );
+} else {
+	$url_ok = $data_rejected = false;
+}
+check( 'edit.media_url', $mp_ok && $url_ok && $data_rejected, "picker=$mp_ok url=$url_ok data_rejected=$data_rejected" );
+
+$xss = rides_form_fields( array( 'name' => '<script>alert(1)</script>', 'kicker' => '"><img src=x onerror=1>' ), array( 'slug' => 'x', 'name' => '<script>x</script>', 'status' => 'upcoming' ) );
+check( 'edit.escaped', false === stripos( $xss, '<script' ) && false === stripos( $xss, '<img src=x' ) && false !== strpos( $xss, '&lt;script&gt;' ) );
 
 // ---------------------------------------------------------------- rollover.*
 fresh();

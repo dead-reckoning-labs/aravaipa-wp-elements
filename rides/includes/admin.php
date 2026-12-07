@@ -337,7 +337,7 @@ function rides_admin_post() {
 		$args   = array( 'rides_msg' => $denied ? 'denied' : 'error' );
 		if ( ! $denied && $res['slug'] ) {
 			$args['edit'] = $res['slug'];
-			if ( function_exists( 'rides_form_collect' ) && isset( $post['rides'] ) ) { // Keep what was typed so nothing is lost.
+			if ( function_exists( 'rides_form_collect' ) && ( isset( $post['rides'] ) || ! empty( $post['rides_json'] ) ) ) { // Keep what was typed so nothing is lost.
 				list( $event, $row ) = rides_editor_collect( $post );
 				set_transient( 'rides_form_' . get_current_user_id() . '_' . $res['slug'], array( 'event' => $event, 'row' => $row, 'errors' => $res['errors'] ), 600 );
 			}

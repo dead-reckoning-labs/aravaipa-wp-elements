@@ -69,7 +69,7 @@ function rides_editor_nonce_action( $slug ) {
  * @return array array( event|null, row|null )
  */
 function rides_editor_collect( $post ) {
-	if ( function_exists( 'rides_form_collect' ) && isset( $post['rides'] ) && is_array( $post['rides'] ) ) {
+	if ( function_exists( 'rides_form_collect' ) && ( ( isset( $post['rides'] ) && is_array( $post['rides'] ) ) || ! empty( $post['rides_json'] ) ) ) {
 		return rides_form_collect( $post );
 	}
 	$event = isset( $post['rides_event_json'] ) ? json_decode( (string) $post['rides_event_json'], true ) : null;
