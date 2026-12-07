@@ -53,7 +53,10 @@ function rides_valid_layout( $layout ) {
 	}
 	if ( 0 === strpos( (string) $layout, 'event:' ) ) {
 		$slug = substr( $layout, 6 );
-		return (bool) preg_match( '/^[a-z0-9-]+$/', $slug ) && is_readable( RIDES_DIR . '/data/events/' . $slug . '.json' );
+		if ( ! preg_match( '/^[a-z0-9-]+$/', $slug ) ) {
+			return false;
+		}
+		return is_readable( RIDES_DIR . '/data/events/' . $slug . '.json' ) || null !== rides_store_record_for_read( $slug );
 	}
 	return false;
 }
