@@ -21,6 +21,9 @@ const RIDES_OPT_EVENT  = 'rides_event_';
 const RIDES_OPT_SLUGS  = 'rides_stored_slugs';
 const RIDES_OPT_ORDER  = 'rides_order';
 const RIDES_OPT_DRAFT  = 'rides_draft_';
+const RIDES_OPT_REVS   = 'rides_revs_';
+const RIDES_REVS_KEEP  = 10;
+const RIDES_OPT_DRAFTS = 'rides_draft_slugs';
 
 /**
  * Is a slug safe to use in a file name and an option name.
@@ -188,7 +191,11 @@ function rides_store_lookup( $name ) {
 	}
 	if ( 'rides' === $name ) {
 		$records = array();
-		foreach ( rides_store_slugs() as $slug ) {
+		$slugs   = rides_store_slugs();
+		if ( function_exists( 'rides_is_preview' ) && rides_is_preview() ) {
+			$slugs = array_values( array_unique( array_merge( $slugs, rides_store_draft_slugs() ) ) );
+		}
+		foreach ( $slugs as $slug ) {
 			$rec = rides_store_record_for_read( $slug );
 			if ( $rec ) {
 				$records[ $slug ] = $rec;
@@ -259,5 +266,234 @@ function rides_store_save_draft( $slug, $event, $row, $who = array() ) {
 		'user'     => (string) ( $who['name'] ?? '' ),
 	);
 	update_option( RIDES_OPT_DRAFT . $slug, rides_store_encode( $rec ), false );
+	$drafts = rides_store_draft_slugs();
+	if ( ! in_array( $slug, $drafts, true ) ) {
+		$drafts[] = $slug;
+		update_option( RIDES_OPT_DRAFTS, $drafts, false );
+	}
 	return array();
+}
+
+/**
+ * The saved draft for one event, or null.
+ *
+ * @param string $slug Slug.
+ * @return array|null
+ */
+function rides_store_draft( $slug ) {
+	if ( ! rides_valid_slug( $slug ) ) {
+		return null;
+	}
+	$rec = rides_store_decode( rides_store_get_option( RIDES_OPT_DRAFT . $slug, null ) );
+	return ( $rec && isset( $rec['event'], $rec['row'] ) && is_array( $rec['event'] ) && is_array( $rec['row'] ) ) ? $rec : null;
+}
+
+/**
+ * On a request with a valid preview token, the draft replaces the published copy.
+ *
+ * @param string $slug Slug.
+ * @return array|null
+ */
+function rides_store_preview_record( $slug ) {
+	if ( ! function_exists( 'rides_is_preview' ) || ! rides_is_preview() ) {
+		return null;
+	}
+	return rides_store_draft( $slug );
+}
+
+/**
+ * The shipped copy of one event as a record, or null when the event has no shipped file.
+ *
+ * @param string $slug Slug.
+ * @return array|null
+ */
+function rides_store_shipped_record( $slug ) {
+	if ( ! rides_valid_slug( $slug ) || ! is_readable( RIDES_DIR . '/data/events/' . $slug . '.json' ) ) {
+		return null;
+	}
+	$row     = array();
+	$shipped = rides_data_file( 'rides' );
+	foreach ( ( $shipped['events'] ?? $shipped ) as $r ) {
+		if ( is_array( $r ) && ( $r['slug'] ?? '' ) === $slug ) {
+			$row = $r;
+		}
+	}
+	return array(
+		'event'    => rides_data_file( 'events/' . $slug ),
+		'row'      => $row,
+		'modified' => 0,
+		'user_id'  => 0,
+		'user'     => 'Original version',
+		'shipped'  => true,
+	);
+}
+
+/**
+ * Current live record: the stored copy, else the shipped one.
+ *
+ * @param string $slug Slug.
+ * @return array|null
+ */
+function rides_store_live( $slug ) {
+	$rec = rides_store_published( $slug );
+	return $rec ? $rec : rides_store_shipped_record( $slug );
+}
+
+/**
+ * Revisions for one event, newest first.
+ *
+ * @param string $slug Slug.
+ * @return array[] Each { event, row, modified, user_id, user, replaced_at, replaced_by }.
+ */
+function rides_store_revisions( $slug ) {
+	if ( ! rides_valid_slug( $slug ) ) {
+		return array();
+	}
+	$revs = rides_store_decode( rides_store_get_option( RIDES_OPT_REVS . $slug, null ) );
+	return is_array( $revs ) ? array_values( array_filter( $revs, 'is_array' ) ) : array();
+}
+
+/**
+ * Push the current live copy onto the revisions list (newest first, capped).
+ *
+ * @param string $slug Slug.
+ * @param array  $who  { id, name } of the person replacing it.
+ */
+function rides_store_push_revision( $slug, $who ) {
+	$live = rides_store_live( $slug );
+	if ( ! $live ) {
+		return;
+	}
+	$live['replaced_at'] = time();
+	$live['replaced_by'] = (string) ( $who['name'] ?? '' );
+	$revs                = rides_store_revisions( $slug );
+	array_unshift( $revs, $live );
+	update_option( RIDES_OPT_REVS . $slug, rides_store_encode( array_slice( $revs, 0, RIDES_REVS_KEEP ) ), false );
+}
+
+/**
+ * Make a record live for one event (the previous live copy becomes a revision).
+ *
+ * @param string $slug  Slug.
+ * @param array  $event Event data.
+ * @param array  $row   Row.
+ * @param array  $who   { id, name }.
+ * @return array Errors; empty on success.
+ */
+function rides_store_make_live( $slug, $event, $row, $who ) {
+	$errors = rides_validate_event( $event, $row );
+	if ( ! $errors && ( ! rides_valid_slug( $slug ) || ( $row['slug'] ?? '' ) !== $slug ) ) {
+		$errors['row.slug'] = 'does not match the event being edited';
+	}
+	if ( $errors ) {
+		return $errors;
+	}
+	rides_store_push_revision( $slug, $who );
+	$rec = array(
+		'event'    => $event,
+		'row'      => $row,
+		'modified' => time(),
+		'user_id'  => (int) ( $who['id'] ?? 0 ),
+		'user'     => (string) ( $who['name'] ?? '' ),
+	);
+	update_option( RIDES_OPT_EVENT . $slug, rides_store_encode( $rec ), false );
+	$slugs = rides_store_slugs();
+	if ( ! in_array( $slug, $slugs, true ) ) {
+		$slugs[] = $slug;
+		update_option( RIDES_OPT_SLUGS, $slugs, false );
+	}
+	rides_store_changed( $slug );
+	return array();
+}
+
+/**
+ * Publish the saved draft: it goes live exactly as entered (dates and status are never changed
+ * here), last edited is stamped, the draft is cleared.
+ *
+ * @param string $slug Slug.
+ * @param array  $who  { id, name }.
+ * @return array Errors; empty on success.
+ */
+function rides_store_publish( $slug, $who ) {
+	$draft = rides_store_draft( $slug );
+	if ( ! $draft ) {
+		return array( 'draft' => 'there is no saved draft to publish' );
+	}
+	$errors = rides_store_make_live( $slug, $draft['event'], $draft['row'], $who );
+	if ( ! $errors ) {
+		rides_store_discard_draft( $slug );
+	}
+	return $errors;
+}
+
+/**
+ * Make one revision live again. The copy it replaces becomes a revision itself.
+ *
+ * @param string $slug  Slug.
+ * @param int    $index Revision index (0 = newest).
+ * @param array  $who   { id, name }.
+ * @return array Errors; empty on success.
+ */
+function rides_store_restore( $slug, $index, $who ) {
+	$revs = rides_store_revisions( $slug );
+	if ( ! isset( $revs[ $index ] ) ) {
+		return array( 'revision' => 'that version no longer exists' );
+	}
+	return rides_store_make_live( $slug, $revs[ $index ]['event'], $revs[ $index ]['row'], $who );
+}
+
+/**
+ * Drop the stored copy so the shipped file shows again (the stored copy becomes a revision).
+ *
+ * @param string $slug Slug.
+ * @param array  $who  { id, name }.
+ * @return array Errors; empty on success.
+ */
+function rides_store_revert_shipped( $slug, $who ) {
+	if ( ! rides_store_shipped_record( $slug ) ) {
+		return array( 'revert' => 'this event has no original version to go back to' );
+	}
+	if ( ! rides_store_published( $slug ) ) {
+		return array();
+	}
+	rides_store_push_revision( $slug, $who );
+	delete_option( RIDES_OPT_EVENT . $slug );
+	update_option( RIDES_OPT_SLUGS, array_values( array_diff( rides_store_slugs(), array( $slug ) ) ), false );
+	rides_store_changed( $slug );
+	return array();
+}
+
+/**
+ * After live data changed: forget cached data and purge page caches.
+ *
+ * @param string $slug Slug.
+ */
+function rides_store_changed( $slug ) {
+	if ( function_exists( 'rides_data_flush' ) ) {
+		rides_data_flush();
+	}
+	if ( function_exists( 'rides_cache_purge' ) ) {
+		rides_cache_purge( $slug );
+	}
+}
+
+/**
+ * Slugs that have a saved draft.
+ *
+ * @return string[]
+ */
+function rides_store_draft_slugs() {
+	$s = rides_store_get_option( RIDES_OPT_DRAFTS, array() );
+	$s = is_array( $s ) ? $s : array();
+	return array_values( array_unique( array_filter( $s, 'rides_valid_slug' ) ) );
+}
+
+/**
+ * Throw away the saved draft for one event.
+ *
+ * @param string $slug Slug.
+ */
+function rides_store_discard_draft( $slug ) {
+	delete_option( RIDES_OPT_DRAFT . $slug );
+	update_option( RIDES_OPT_DRAFTS, array_values( array_diff( rides_store_draft_slugs(), array( $slug ) ) ), false );
 }

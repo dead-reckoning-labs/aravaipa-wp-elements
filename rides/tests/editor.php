@@ -216,4 +216,56 @@ $good      = ! rides_store_save_draft( 'sinister', $base_e, $base_r, array( 'id'
 	&& isset( $GLOBALS['rides_options'][ RIDES_OPT_DRAFT . 'sinister' ] );
 check( 'validate.never_stores', $all_rejected && $untouched && $good, "rejected=$all_rejected untouched=$untouched good_saves=$good" );
 
+/** Set preview state for the next rides_data() reads. */
+function as_preview( $on ) {
+	$GLOBALS['rides_state'] = array();
+	$GLOBALS['rides_options']['rides_preview_token'] = 'tok-0123456789abcdef';
+	$_GET = $on ? array( 'rides_preview' => 'tok-0123456789abcdef' ) : array();
+	rides_data_flush();
+}
+$who = array( 'id' => 7, 'name' => 'Matthew Van Loan' );
+
+// ---------------------------------------------------------------- flow.*
+fresh();
+as_preview( false );
+$ev             = shipped( 'events/tonto' );
+$rw             = row_for( 'tonto' );
+$ev['headline'] = 'Draft headline';
+$rw['name']     = 'Tonto Draft';
+$saved          = ! rides_store_save_draft( 'tonto', $ev, $rw, $who );
+as_preview( false );
+check( 'flow.draft_not_live', $saved && rides_data( 'events/tonto' ) === shipped( 'events/tonto' ) && rides_data( 'rides' ) === shipped( 'rides' ) && ! isset( $GLOBALS['rides_options'][ RIDES_OPT_EVENT . 'tonto' ] ) );
+as_preview( true );
+$p_ev  = rides_data( 'events/tonto' );
+$p_row = array_values( array_filter( rides_data( 'rides' )['events'], fn( $r ) => 'tonto' === $r['slug'] ) )[0];
+$_GET['rides_preview'] = 'wrong-token-value-xx';
+$GLOBALS['rides_state'] = array();
+rides_data_flush();
+check( 'flow.preview_shows_draft', 'Draft headline' === ( $p_ev['headline'] ?? '' ) && 'Tonto Draft' === $p_row['name'] && rides_data( 'events/tonto' ) === shipped( 'events/tonto' ) );
+as_preview( false );
+$pub_err = rides_store_publish( 'tonto', $who );
+as_preview( false );
+check( 'flow.publish', ! $pub_err && 'Draft headline' === rides_data( 'events/tonto' )['headline'] && null === rides_store_draft( 'tonto' ) && false === ( $GLOBALS['rides_autoload'][ RIDES_OPT_EVENT . 'tonto' ] ?? null ) );
+$live = rides_store_published( 'tonto' );
+check( 'flow.last_edited', $live && 7 === $live['user_id'] && 'Matthew Van Loan' === $live['user'] && abs( time() - $live['modified'] ) < 5 );
+
+// ---------------------------------------------------------------- rev.*
+fresh();
+as_preview( false );
+$ev = shipped( 'events/stunner' );
+$rw = row_for( 'stunner' );
+for ( $i = 1; $i <= 12; $i++ ) {
+	$ev['kicker'] = "Edit $i";
+	rides_store_save_draft( 'stunner', $ev, $rw, array( 'id' => $i, 'name' => "User $i" ) );
+	rides_store_publish( 'stunner', array( 'id' => $i, 'name' => "User $i" ) );
+}
+$revs = rides_store_revisions( 'stunner' );
+check( 'rev.cap10', 10 === count( $revs ) && 'Edit 11' === $revs[0]['event']['kicker'] && 'Edit 2' === $revs[9]['event']['kicker'], 'count ' . count( $revs ) );
+check( 'rev.who_when', 11 === $revs[0]['user_id'] && 'User 11' === $revs[0]['user'] && $revs[0]['modified'] > 0 && 'User 12' === $revs[0]['replaced_by'] && $revs[0]['replaced_at'] > 0 );
+$r_err = rides_store_restore( 'stunner', 4, $who ); // Edit 7.
+$revs2 = rides_store_revisions( 'stunner' );
+check( 'rev.restore', ! $r_err && 'Edit 7' === rides_data( 'events/stunner' )['kicker'] && 'Edit 12' === $revs2[0]['event']['kicker'] && 10 === count( $revs2 ) && 7 === rides_store_published( 'stunner' )['user_id'] );
+$v_err = rides_store_revert_shipped( 'stunner', $who );
+check( 'rev.revert_shipped', ! $v_err && rides_data( 'events/stunner' ) === shipped( 'events/stunner' ) && rides_data( 'rides' ) === shipped( 'rides' ) && 'Edit 7' === rides_store_revisions( 'stunner' )[0]['event']['kicker'] && ! in_array( 'stunner', rides_store_slugs(), true ) );
+
 exit( $GLOBALS['rides_fails'] ? 1 : 0 );
