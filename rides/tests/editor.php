@@ -111,7 +111,37 @@ function do_action( $h ) {
 	}
 }
 
+// Admin stubs.
+$GLOBALS['rides_menu'] = array();
+function add_menu_page( $title, $menu, $cap, $slug, $cb, $icon = '', $pos = null ) {
+	$GLOBALS['rides_menu'][] = array( 'top', $title, $cap, $slug, $cb, $icon );
+}
+function add_submenu_page( $parent, $title, $menu, $cap, $slug, $cb ) {
+	$GLOBALS['rides_menu'][] = array( 'sub', $title, $cap, $slug, $cb, $parent );
+}
+function admin_url( $p = '' ) {
+	return 'https://aravaiparides.com/wp-admin/' . $p;
+}
+function sanitize_key( $k ) {
+	return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $k ) );
+}
+function get_current_user_id() {
+	return $GLOBALS['rides_user']->ID;
+}
+function set_transient( $k, $v, $t ) {
+	$GLOBALS['rides_transients'][ $k ] = $v;
+	return true;
+}
+function get_transient( $k ) {
+	return $GLOBALS['rides_transients'][ $k ] ?? false;
+}
+function delete_transient( $k ) {
+	unset( $GLOBALS['rides_transients'][ $k ] );
+	return true;
+}
+
 require dirname( __DIR__ ) . '/aravaipa-rides.php';
+require_once RIDES_DIR . '/includes/admin.php';
 
 $GLOBALS['rides_fails'] = 0;
 
@@ -396,5 +426,81 @@ $r2 = rides_editor_handle( 'save_publish', post_for( 'adrenaline', $ev, $rw ) );
 $GLOBALS['rides_http_fail'] = false;
 ini_set( 'error_log', (string) $prev_log );
 check( 'cache.purge_failure_safe', $r1['ok'] && $r2['ok'] && 'Fail 2' === rides_data( 'events/adrenaline' )['kicker'] );
+
+// ---------------------------------------------------------------- admin.*
+fresh();
+$GLOBALS['rides_menu'] = array();
+rides_admin_menu();
+$top = $GLOBALS['rides_menu'][0] ?? array();
+$caps_ok = true;
+foreach ( $GLOBALS['rides_menu'] as $m ) {
+	$caps_ok = $caps_ok && 'edit_rides' === $m[2];
+}
+check( 'admin.menu', 'top' === ( $top[0] ?? '' ) && 'Rides' === $top[1] && 'rides' === $top[3] && 0 === strpos( (string) $top[5], 'dashicons-' ) && $caps_ok && in_array( 'rides_admin_menu', $GLOBALS['rides_hooks']['admin_menu'] ?? array(), true ) );
+
+$html    = rides_admin_render_list();
+$missing = array();
+foreach ( shipped( 'rides' )['events'] as $r ) {
+	if ( false === strpos( $html, esc_html( $r['name'] ) ) || false === strpos( $html, 'edit=' . $r['slug'] ) ) {
+		$missing[] = $r['slug'];
+	}
+}
+check( 'admin.list_rows', 12 === count( shipped_slugs() ) && ! $missing && 12 <= substr_count( $html, '<tr data-slug=' ) && false !== strpos( $html, 'Original version' ) && false !== strpos( $html, 'never moved automatically' ), 'missing: ' . implode( ',', $missing ) );
+
+$add = function ( $name ) {
+	return rides_admin_handle_list( 'add', array( 'name' => $name, '_wpnonce' => wp_create_nonce( 'rides_add' ) ) );
+};
+$a1 = $add( 'Tonto' );          // Collides with a shipped slug.
+$a2 = $add( 'Tonto' );          // Collides with the first draft.
+$a3 = $add( 'Desert <b>Dash</b> 2027' );
+$bad = rides_admin_handle_list( 'add', array( 'name' => 'Nope', '_wpnonce' => 'x' ) );
+$d1  = rides_store_draft( $a1['slug'] );
+$html = rides_admin_render_list();
+check(
+	'admin.add_event',
+	$a1['ok'] && 'tonto-2' === $a1['slug'] && $a2['ok'] && 'tonto-3' === $a2['slug'] && $a3['ok'] && 'desert-b-dash-b-2027' === $a3['slug']
+		&& $d1 && ! rides_validate_event( $d1['event'], $d1['row'] ) && null === rides_store_published( 'tonto-2' )
+		&& ! $bad['ok'] && null === rides_store_draft( 'nope' )
+		&& false !== strpos( $html, 'Not published yet' ) && false === strpos( $html, '<b>Dash' ),
+	json_encode( array( $a1, $a2, $a3 ) )
+);
+
+// Move: tonto up one place, stored as the order.
+fresh();
+$before = array_column( rides_admin_rows(), 'slug' );
+$ti     = array_search( 'tonto', $before, true );
+$mv     = rides_admin_handle_list( 'move', array( 'slug' => 'tonto', 'dir' => 'up', '_wpnonce' => wp_create_nonce( 'rides_order' ) ) );
+$after  = array_column( rides_admin_rows(), 'slug' );
+check( 'admin.reorder', $mv['ok'] && $ti > 0 && 'tonto' === $after[ $ti - 1 ] && $before[ $ti - 1 ] === $after[ $ti ] && count( $after ) === count( $before ) );
+
+// ---------------------------------------------------------------- rollover.*
+fresh();
+$ev = shipped( 'events/frenzy-hills' );
+$rw = row_for( 'frenzy-hills' );
+$rw['date']       = '2026-01-10';
+$rw['year']       = 2026;
+$rw['date_label'] = 'January 10, 2026';
+$rw['status']     = 'past';
+$ev['date_label'] = 'January 10, 2026';
+rides_editor_handle( 'save_publish', post_for( 'frenzy-hills', $ev, $rw ) );
+$live_row = array_values( array_filter( rides_data( 'rides' )['events'], fn( $r ) => 'frenzy-hills' === $r['slug'] ) )[0];
+$listed   = array_values( array_filter( rides_events( '2026-12-07', true ), fn( $r ) => 'frenzy-hills' === $r['slug'] ) )[0];
+check( 'rollover.past_stays_past', $live_row === $rw && 'January 10, 2026' === rides_data( 'events/frenzy-hills' )['date_label'] && $listed['is_past'] && 'past' === $listed['status'] && '2026-01-10' === $listed['date'] && 2026 === $listed['year'] );
+
+// An upcoming row whose date has gone by keeps its stored status and date: only the display treats it as past.
+fresh();
+$rw2           = row_for( 'insomniac' );
+$rw2['date']   = '2025-05-01';
+$rw2['year']   = 2025;
+$rw2['status'] = 'upcoming';
+rides_editor_handle( 'save_publish', post_for( 'insomniac', shipped( 'events/insomniac' ), $rw2 ) );
+rides_data_flush();
+$stored   = rides_store_published( 'insomniac' )['row'];
+$src      = '';
+foreach ( glob( RIDES_DIR . '/includes/*.php' ) as $f ) {
+	$src .= file_get_contents( $f );
+}
+$no_math = ! preg_match( '/strtotime\(\s*[\'"]\+\s*1\s*year|modify\(\s*[\'"]\+\s*1\s*year|year[\'"]?\]?\s*\+\s*1\b|\+\s*YEAR_IN_SECONDS/i', $src );
+check( 'rollover.no_auto_dates', $stored === $rw2 && $no_math && false !== strpos( (string) @file_get_contents( RIDES_DIR . '/includes/admin.php' ), 'never moved automatically' ) );
 
 exit( $GLOBALS['rides_fails'] ? 1 : 0 );

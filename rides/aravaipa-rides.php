@@ -26,6 +26,9 @@ require_once RIDES_DIR . '/includes/schema.php';
 if ( function_exists( 'add_filter' ) ) {
 	require_once RIDES_DIR . '/includes/wp.php';
 	add_action( 'admin_init', 'rides_editor_maybe_upgrade' );
+	if ( function_exists( 'is_admin' ) && is_admin() ) {
+		require_once RIDES_DIR . '/includes/admin.php';
+	}
 	if ( function_exists( 'register_activation_hook' ) ) {
 		register_activation_hook( __FILE__, 'rides_editor_grant_caps' );
 	}
