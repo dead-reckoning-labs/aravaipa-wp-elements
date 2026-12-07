@@ -15,3 +15,4 @@
 .rides-edit .rides-revs li { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
 .rides-edit .rides-revs form { display: inline; }
 .rides-edit textarea.large-text { min-height: 60px; }
+.rides-admin .notice { border-left-color: #c3c4c7; } /* Neutral notice edge: no colored stripe. */
