@@ -182,6 +182,11 @@ require_once ARV_ELEMENTS_PATH . 'includes/media-hub.php';
 // shortcode, same as the stores it reads from.
 require_once ARV_ELEMENTS_PATH . 'includes/media-latest.php';
 
+// [app_badges app="obsession|racegoat"]: official App Store and Google Play
+// badges next to where a page mentions one of our apps. Shortcode, so loaded
+// unconditionally like the others.
+require_once ARV_ELEMENTS_PATH . 'includes/app-badges.php';
+
 require_once ARV_ELEMENTS_PATH . 'includes/weather.php';
 
 // The branded live-results page. Loaded unconditionally rather than with the
