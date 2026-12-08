@@ -50,7 +50,9 @@ function arv_app_badges_stores() {
 /**
  * Render the badge row for one app.
  *
- * @param array|string $atts Shortcode attributes: app, align (left|center).
+ * @param array|string $atts Shortcode attributes: app, align (left|center),
+ *                           label (optional plain text line above the badges,
+ *                           for pages that do not name the app nearby).
  * @return string
  */
 function arv_app_badges_render( $atts ) {
@@ -58,6 +60,7 @@ function arv_app_badges_render( $atts ) {
 		array(
 			'app'   => '',
 			'align' => 'left',
+			'label' => '',
 		),
 		is_array( $atts ) ? $atts : array(),
 		'app_badges'
@@ -90,9 +93,18 @@ function arv_app_badges_render( $atts ) {
 		return '';
 	}
 
-	$justify = 'center' === strtolower( (string) $atts['align'] ) ? 'center' : 'flex-start';
-	return '<div class="arv-app-badges arv-app-badges--' . esc_attr( $app ) . '" role="group" aria-label="' . esc_attr( 'Get the ' . $name . ' app' ) . '" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:' . $justify . ';margin:0 -10px;">'
+	$center  = 'center' === strtolower( (string) $atts['align'] );
+	$justify = $center ? 'center' : 'flex-start';
+	$row     = '<div class="arv-app-badges arv-app-badges--' . esc_attr( $app ) . '" role="group" aria-label="' . esc_attr( 'Get the ' . $name . ' app' ) . '" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:' . $justify . ';margin:0 -10px;">'
 		. implode( '', $items )
+		. '</div>';
+	$label   = trim( wp_strip_all_tags( (string) $atts['label'] ) );
+	if ( '' === $label ) {
+		return $row;
+	}
+	return '<div class="arv-app-badges-wrap">'
+		. '<p class="arv-app-badges__label" style="margin:0;font-weight:600;text-align:' . ( $center ? 'center' : 'left' ) . ';">' . esc_html( $label ) . '</p>'
+		. $row
 		. '</div>';
 }
 

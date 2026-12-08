@@ -36,6 +36,12 @@ function shortcode_atts( $pairs, $atts ) {
 function esc_attr( $s ) {
 	return htmlspecialchars( (string) $s, ENT_QUOTES );
 }
+function esc_html( $s ) {
+	return htmlspecialchars( (string) $s, ENT_QUOTES );
+}
+function wp_strip_all_tags( $s ) {
+	return trim( strip_tags( preg_replace( '#<(script|style)[^>]*?>.*?</\\1>#si', '', (string) $s ) ) );
+}
 function esc_url( $s ) {
 	$s = (string) $s;
 	if ( ! preg_match( '#^https?://#i', $s ) ) {
@@ -125,7 +131,15 @@ check(
 	'' !== $evil && false === strpos( $evil, '<script' ) && false === stripos( $evil, 'javascript:' ) && false === strpos( $evil, '<b>' )
 );
 
-$all = $obs . $rg . call_user_func( $sc, array( 'app' => 'obsession', 'align' => 'center' ) );
+$lab = call_user_func( $sc, array( 'app' => 'obsession', 'label' => 'Get the <b>Obsession</b> app' ) );
+check(
+	'render.label',
+	false !== strpos( $lab, '>Get the Obsession app</p>' )
+		&& false === strpos( $lab, '<b>' )
+		&& false === strpos( $obs, 'arv-app-badges__label' )
+);
+
+$all = $obs . $rg . $lab . call_user_func( $sc, array( 'app' => 'obsession', 'align' => 'center' ) );
 check(
 	'render.no_card_styles',
 	! preg_match( '#border(-left|-right|-top|-bottom)?\s*:|box-shadow|background|outline\s*:|filter\s*:|border-radius|<style#i', $all )

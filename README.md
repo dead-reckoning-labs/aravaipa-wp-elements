@@ -51,7 +51,7 @@ There is no CI workflow in this repo; run the harnesses before every release.
 
 ## App store badges
 
-`[app_badges app="obsession"]` or `[app_badges app="racegoat"]` (optional `align="center"`) renders the official Download on the App Store and Get it on Google Play badges linked to that app's store listings. Store URLs are in `arv_app_badges_stores()` (filter `arv_app_badges_stores`); a platform with no URL is left out. Artwork sources and sizing rules: `assets/app-badges/SOURCES.md`.
+`[app_badges app="obsession"]` or `[app_badges app="racegoat"]` (optional `align="center"`, and `label="Get the Obsession app"` for a plain text line above the badges where the page does not name the app) renders the official Download on the App Store and Get it on Google Play badges linked to that app's store listings. Store URLs are in `arv_app_badges_stores()` (filter `arv_app_badges_stores`); a platform with no URL is left out. Artwork sources and sizing rules: `assets/app-badges/SOURCES.md`.
 
 ## Deploy
 
