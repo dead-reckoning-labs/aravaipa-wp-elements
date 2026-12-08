@@ -42,11 +42,16 @@ php arv-updater-test.php      # self-updater assertions
 bun scripts/test/<name>.test.mjs   # Node data-script tests (name matcher, photo ingest, SmugMug, Zenfolio, ...)
 php scripts/test/contact-form-test.php          # Contact Us form (includes/contact-form.php)
 node --test scripts/test/contact-form.test.mjs  # Contact Us browser helper (combobox, Turnstile guard)
+php scripts/test-app-badges.php   # [app_badges] store badges (includes/app-badges.php)
 python3 scripts/check-css-vars.py  # CSS custom property check
 ./build.sh                    # packages the zip and fails on version or payload mistakes
 ```
 
 There is no CI workflow in this repo; run the harnesses before every release.
+
+## App store badges
+
+`[app_badges app="obsession"]` or `[app_badges app="racegoat"]` (optional `align="center"`, and `label="Get the Obsession app"` for a plain text line above the badges where the page does not name the app) renders the official Download on the App Store and Get it on Google Play badges linked to that app's store listings. Store URLs are in `arv_app_badges_stores()` (filter `arv_app_badges_stores`); a platform with no URL is left out. Artwork sources and sizing rules: `assets/app-badges/SOURCES.md`.
 
 ## Deploy
 
