@@ -1,0 +1,9 @@
+name: house-rules
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  house-rules:
+    uses: dead-reckoning-labs/mantis/.github/workflows/house-rules.yml@house-rules-v1
+    with:
+      knip: false
