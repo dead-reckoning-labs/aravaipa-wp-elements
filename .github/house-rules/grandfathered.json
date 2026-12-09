@@ -1,0 +1,18 @@
+{
+  "obsession": [
+    "drizzle/0058_drop_challenge_payments.sql",
+    "drizzle/0112_activities_dem_observation.sql",
+    "drizzle/0120_athlete_gender_nb.sql"
+  ],
+  "datum": [
+    "drizzle/0009_ambitious_may_parker.sql",
+    "drizzle/0010_pretty_thunderball.sql"
+  ],
+  "ledger": [
+    "drizzle/0023_narrow_kang.sql"
+  ],
+  "chronicle": [
+    "drizzle/0002_drop_vault_city_state_zip.sql",
+    "drizzle/0022_calico_usu_source_switch.sql"
+  ]
+}
