@@ -1,0 +1,16 @@
+{
+  "repo": "aravaipa-wp-elements",
+  "mode": "warn",
+  "blocking_from": "2026-12-23",
+  "rules": [
+    "emdash",
+    "colorbar",
+    "byhand",
+    "migration"
+  ],
+  "migrations": {
+    "dirs": [],
+    "order": "filename"
+  },
+  "exempt": []
+}

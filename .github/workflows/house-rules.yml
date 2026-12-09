@@ -1,0 +1,27 @@
+# House rules check (warn-only until 2026-12-23), vendored because this repo is public and cannot call
+# the private shared workflow in dead-reckoning-labs/mantis. Source: mantis tag house-rules-v1
+# (commit 118e7c09697573134115954eb5b9aa70d5aff544), files .github/house-rules/check.py and
+# grandfathered.json. knip is off: this is a PHP plugin with no package.json.
+# Plain pull_request only, read-only token, no secrets, hosted runner, no PR comments.
+name: house-rules
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  house-rules:
+    name: house-rules
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: house-rules-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: House rules (Check A)
+        env:
+          HR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: python3 .github/house-rules/check.py --base "$HR_BASE" --config .house-rules.json --mode warn
