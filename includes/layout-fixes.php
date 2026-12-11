@@ -48,11 +48,14 @@ const ARV_LAYOUT_FIXES_CSS = '.x-col:has(> .x-bg):not(:has(> :not(.x-bg))){min-h
  * A white backdrop hangs 200px up from the fixed navbar's top edge to cover
  * that strip. It sits entirely above the navbar (bottom:100%), so the header
  * keeps its height, look and hit areas (pointer-events:none), and at scroll
- * 0 the navbar is not fixed, so nothing changes there. A full-width fill,
- * not an accent stripe.
+ * 0 the navbar is not fixed, so nothing changes there. Below 980px the
+ * theme keeps the class but puts the navbar back in the page flow
+ * (position:relative), so the fill is scoped to the theme's own breakpoint
+ * and never covers anything above a static navbar. A full-width fill, not
+ * an accent stripe.
  */
-const ARV_LAYOUT_FIXES_HEADER_FILL_CSS = '.x-navbar.x-navbar-fixed-top::before{content:"";display:block;position:absolute;'
-	. 'left:0;right:0;bottom:100%;height:200px;background:#fff;pointer-events:none}';
+const ARV_LAYOUT_FIXES_HEADER_FILL_CSS = '@media (min-width:980px){.x-navbar.x-navbar-fixed-top::before{content:"";'
+	. 'display:block;position:absolute;left:0;right:0;bottom:100%;height:200px;background:#fff;pointer-events:none}}';
 
 add_action(
 	'wp_head',
