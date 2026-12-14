@@ -45,7 +45,8 @@ function rides_admin_assets( $hook = '' ) {
 		wp_enqueue_media();
 	}
 	wp_enqueue_style( 'rides-admin', plugins_url( 'assets/admin.css', RIDES_DIR . '/aravaipa-rides.php' ), array(), RIDES_VERSION );
-	wp_enqueue_script( 'rides-admin', plugins_url( 'assets/admin.js', RIDES_DIR . '/aravaipa-rides.php' ), array( 'jquery' ), RIDES_VERSION, true );
+	wp_enqueue_script( 'rides-media-url', plugins_url( 'assets/media-url.js', RIDES_DIR . '/aravaipa-rides.php' ), array(), RIDES_VERSION, true );
+	wp_enqueue_script( 'rides-admin', plugins_url( 'assets/admin.js', RIDES_DIR . '/aravaipa-rides.php' ), array( 'jquery', 'rides-media-url' ), RIDES_VERSION, true );
 }
 
 /**
