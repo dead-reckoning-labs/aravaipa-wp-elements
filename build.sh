@@ -15,6 +15,9 @@
 #
 #   ./build.sh          # writes build/aravaipa-elements.zip
 #
+# Rides is a separate plugin packaged by rides/build.sh (its assets, e.g.
+# rides/assets/media-url.js, ship there, not in this zip).
+#
 set -euo pipefail
 
 cd "$(dirname "$0")"
