@@ -49,20 +49,23 @@
 		var frame = wp.media({ title: 'Choose an image', button: { text: 'Use this image' }, library: { type: 'image' }, multiple: false });
 		frame.on('select', function () {
 			var att = frame.state().get('selection').first().toJSON();
-			if (!att || !att.url || /^data:/i.test(att.url)) {
+			if (!att || !window.ridesMediaUrl.safeMediaUrl(att.url)) {
 				return;
 			}
+			// The change handler below draws the preview.
 			$wrap.find('.rides-media-url').val(att.url).trigger('change');
-			$wrap.find('.rides-media-preview').empty().append($('<img alt="">').attr('src', att.url));
 		});
 		frame.open();
 	});
 
 	$(document).on('change', '.rides-media-url', function () {
-		var url = $(this).val();
+		var url = window.ridesMediaUrl.safeMediaUrl($(this).val());
 		var $prev = $(this).closest('.rides-media').find('.rides-media-preview').empty();
-		if (/^https?:\/\//i.test(url)) {
-			$prev.append($('<img alt="">').attr('src', url));
+		if (url) {
+			var img = document.createElement('img');
+			img.alt = '';
+			img.src = url;
+			$prev.append(img);
 		}
 	});
 

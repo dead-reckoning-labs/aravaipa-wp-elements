@@ -26,6 +26,8 @@ rm -rf "$STAGE" "$OUT/$NAME.zip"
 mkdir -p "$STAGE"
 cp rides/$NAME.php "$STAGE/"
 cp -R rides/includes rides/templates rides/assets rides/data "$STAGE/"
+# admin.js needs the media URL helper (enqueued as rides-media-url).
+test -f "$STAGE/assets/media-url.js" || { echo "missing assets/media-url.js" >&2; exit 1; }
 printf '<?php\n// Silence is golden.\n' > "$STAGE/index.php"
 find "$STAGE" \( -name '.DS_Store' -o -name '.env*' -o -name '*token*' -o -name '*.bak' \) -exec rm -f {} +
 
