@@ -11,6 +11,7 @@ define( 'ARV_ELEMENTS_URL', './' );
 define( 'ARV_ELEMENTS_VERSION', '0.0.0-test' );
 define( 'ARV_ELEMENTS_PATH', dirname( __DIR__ ) . '/' );
 define( 'DAY_IN_SECONDS', 86400 );
+define( 'HOUR_IN_SECONDS', 3600 );
 
 // Fixed "now": 2026-12-18 12:00 America/Phoenix (UTC-7, no DST).
 $GLOBALS['t_now_ts']  = strtotime( '2026-12-18T19:00:00Z' );
@@ -169,6 +170,12 @@ function fixture() {
 		result( 'Javelina Jundred', '2025-10-25', 'javelina_jundred-2025' ),
 		result( 'Desert Solstice Track Invitational', '2025-12-13', 'desert_solstice-2025' ),
 	);
+	$GLOBALS['t_options'][ ARV_LIVE_OPTION ] = array(
+		'snow_mountain_ranch-2026' => array(
+			'start'  => '2026-09-12T12:30:00.000Z',
+			'cutoff' => '',
+		),
+	);
 	return array(
 		page( 'snow_mountain_ranch-2026' ),
 		page( 'snow_mountain_ranch-2025' ),
@@ -189,6 +196,46 @@ $rows  = rows( $pages );
 t( 'clock is 2026-12-18 in Phoenix', '2026-12-18' === current_time( 'Y-m-d' ) );
 t( 'every fixture page resolves to a row', count( $rows ) === count( $pages ) );
 t( 'javelina 2026 row keeps its 2026 date', '2026-10-31' === rows( array( page( 'javelina_jundred-2026' ) ) )[0]['iso'] );
+
+echo "default season:\n";
+$pages = fixture();
+$rows  = rows( $pages );
+$years = arv_live_index_years( $rows );
+t( 'default season is 2026 on 2026-12-18', '2026' === arv_live_index_season( $years, array(), $rows ) );
+$future = array(
+	array( 'iso' => '2027-03-01' ),
+	array( 'iso' => '2026-10-31' ),
+);
+t( 'default season skips a 2027 with only future rows', '2026' === arv_live_index_season( array( '2027', '2026' ), array(), $future ) );
+t( 'default season: shortcode season still wins', '2025' === arv_live_index_season( $years, array( 'season' => '2025' ), $rows ) );
+$_GET[ ARV_LIVE_SEASON_VAR ] = '2025';
+t( 'default season: ?season= still wins', '2025' === arv_live_index_season( $years, array( 'season' => '2026' ), $rows ) );
+unset( $_GET[ ARV_LIVE_SEASON_VAR ] );
+t( 'default season: no rows falls back to newest', '2027' === arv_live_index_season( array( '2027', '2026' ), array() ) );
+
+echo "snow mountain wrong year:\n";
+$pages = fixture();
+$snow  = rows( array( page( 'snow_mountain_ranch-2026' ) ) )[0];
+t( 'snow mountain 2026 board lands in 2026', '2026' === substr( $snow['iso'], 0, 4 ) );
+t( 'snow mountain 2026 keeps its race day', '2026-09-12' === $snow['iso'] );
+t( 'snow mountain calendar date unchanged', '2027-09-18' === arv_live_race_meta( 'Snow Mountain Ranch Trail Running Festival' )['iso'] );
+t( 'snow mountain 2025 still 2025', '2025-09-13' === rows( array( page( 'snow_mountain_ranch-2025' ) ) )[0]['iso'] );
+$GLOBALS['t_options'][ ARV_LIVE_OPTION ] = array();
+$snow = rows( array( page( 'snow_mountain_ranch-2026' ) ) )[0];
+t( 'snow mountain with no board clock never shows 2027', '2027' !== substr( $snow['iso'], 0, 4 ) );
+$pages = fixture();
+$rows  = rows( $pages );
+$today = current_time( 'Y-m-d' );
+$bad   = array();
+foreach ( $rows as $row ) {
+	$y = arv_live_year_from_slug( str_replace( '_', '-', basename( $row['url'] ) ) );
+	if ( '' !== $y && substr( $row['iso'], 0, 4 ) !== $y ) {
+		$bad[] = $row['url'];
+	}
+}
+t( 'no row listed under a year its board slug does not name', empty( $bad ) );
+t( 'no 2027 season on 2026-12-18 fixture', ! in_array( '2027', arv_live_index_years( $rows ), true ) );
+t( 'race calendar dates untouched', '2027-10-30' === $GLOBALS['t_races'][1]['iso'] );
 
 echo "\n$pass passed, $fail failed\n";
 exit( $fail > 0 ? 1 : 0 );
