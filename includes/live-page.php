@@ -261,7 +261,7 @@ function arv_live_all_editions( $slug ) {
 	$editions[] = array(
 		'name'         => $upcoming['name'],
 		'iso'          => $iso,
-		'display'      => $upcoming['display'],
+		'display'      => ( $iso === $upcoming['iso'] ) ? $upcoming['display'] : gmdate( 'F j', strtotime( $iso . ' 12:00:00 UTC' ) ),
 		'live'         => $upcoming['live'],
 		'ultrasignup'  => '',
 		'ultrarunning' => '',

@@ -231,6 +231,7 @@ $pages = fixture();
 $snow  = rows( array( page( 'snow_mountain_ranch-2026' ) ) )[0];
 t( 'snow mountain 2026 board lands in 2026', '2026' === substr( $snow['iso'], 0, 4 ) );
 t( 'snow mountain 2026 keeps its race day', '2026-09-12' === $snow['iso'] );
+t( 'snow mountain 2026 shows its own day, not next year\'s', 'September 12' === $snow['edition']['display'] );
 t( 'snow mountain calendar date unchanged', '2027-09-18' === arv_live_race_meta( 'Snow Mountain Ranch Trail Running Festival' )['iso'] );
 t( 'snow mountain 2025 still 2025', '2025-09-13' === rows( array( page( 'snow_mountain_ranch-2025' ) ) )[0]['iso'] );
 $GLOBALS['t_options'][ ARV_LIVE_OPTION ] = array();

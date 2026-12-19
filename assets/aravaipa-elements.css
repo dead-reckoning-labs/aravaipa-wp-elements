@@ -6317,7 +6317,9 @@ a.arv-featured__app:focus-visible .arv-featured__app-label {
 		padding: 0.85rem 1rem;
 	}
 
-	.arv-live-index__weekend-go {
+	.arv-live-index__weekend-go,
+	.arv-live-index__weekend-go:link,
+	.arv-live-index__weekend-go:visited {
 		flex: 1 1 100%;
 	}
 
