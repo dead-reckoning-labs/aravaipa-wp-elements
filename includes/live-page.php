@@ -252,10 +252,16 @@ function arv_live_all_editions( $slug ) {
 		}
 	}
 
+	$iso = arv_live_edition_iso( $upcoming_slug, $upcoming['iso'] );
+
+	if ( '' === $iso ) {
+		return $editions;
+	}
+
 	$editions[] = array(
 		'name'         => $upcoming['name'],
-		'iso'          => $upcoming['iso'],
-		'display'      => $upcoming['display'],
+		'iso'          => $iso,
+		'display'      => ( $iso === $upcoming['iso'] ) ? $upcoming['display'] : gmdate( 'F j', strtotime( $iso . ' 12:00:00 UTC' ) ),
 		'live'         => $upcoming['live'],
 		'ultrasignup'  => '',
 		'ultrarunning' => '',
@@ -269,6 +275,48 @@ function arv_live_all_editions( $slug ) {
 	);
 
 	return $editions;
+}
+
+/**
+ * The date of the edition a board slug names, given the calendar's date.
+ *
+ * The calendar rolls to next year's date once a race has run, while its live
+ * URL can still name last year's board ("snow_mountain_ranch-2026" beside
+ * Sept 18, 2027). Stamping that date on the 2026 board listed the 2026 race
+ * under 2027. When the slug names an earlier year than the date, the board's
+ * own start is the edition's date; with no start, there is no date to trust.
+ *
+ * @param string $slug Board slug.
+ * @param string $iso  Calendar date, Y-m-d.
+ * @return string Y-m-d, or '' when the edition's date is unknown.
+ */
+function arv_live_edition_iso( $slug, $iso ) {
+	$year = arv_live_year_from_slug( $slug );
+
+	if ( '' === $year || substr( (string) $iso, 0, 4 ) <= $year ) {
+		return (string) $iso;
+	}
+
+	$board = function_exists( 'arv_live_store_find' ) ? arv_live_store_find( ARV_LIVE_BASE . $slug ) : null;
+	$start = ( is_array( $board ) && ! empty( $board['start'] ) ) ? strtotime( $board['start'] ) : 0;
+
+	if ( ! $start ) {
+		return '';
+	}
+
+	// Phoenix date of the start, the same clock the rest of the page uses.
+	$day = gmdate( 'Y-m-d', $start - 7 * HOUR_IN_SECONDS );
+
+	return ( substr( $day, 0, 4 ) === $year ) ? $day : '';
+}
+
+/**
+ * Today in Phoenix, Y-m-d.
+ *
+ * @return string
+ */
+function arv_live_today() {
+	return function_exists( 'arv_upcoming_races_today' ) ? arv_upcoming_races_today() : current_time( 'Y-m-d' );
 }
 
 /**
@@ -1066,6 +1114,7 @@ function arv_live_index_row( $page ) {
 
 	return array(
 		'name'    => $name,
+		'slug'    => $slug,
 		'iso'     => $iso,
 		'edition' => $edition,
 		'meta'    => $meta,
@@ -1124,14 +1173,15 @@ function arv_live_index_years( $rows ) {
  * Which season to show.
  *
  * The reader's own request first, then whatever the shortcode was told, then
- * the newest season there is. Same order the race pages resolve an edition
+ * the newest season with a race already run. Same order the race pages resolve an edition
  * in, and for the same reason: a link someone followed outranks a default.
  *
  * @param array $years Newest first.
  * @param array $args  Shortcode attributes.
+ * @param array $rows  Index rows, for which seasons have started.
  * @return string
  */
-function arv_live_index_season( $years, $args ) {
+function arv_live_index_season( $years, $args, $rows = array() ) {
 	$asked = '';
 
 	if ( isset( $_GET[ ARV_LIVE_SEASON_VAR ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
@@ -1144,6 +1194,19 @@ function arv_live_index_season( $years, $args ) {
 
 	if ( '' !== $asked && in_array( $asked, $years, true ) ) {
 		return $asked;
+	}
+
+	// The current season: the newest year with a race already run. Next
+	// year's calendar fills in as soon as a race is announced, so the
+	// newest year alone opened the page on a season with nothing in it.
+	$today = arv_live_today();
+
+	foreach ( $years as $year ) {
+		foreach ( $rows as $row ) {
+			if ( substr( $row['iso'], 0, 4 ) === $year && $row['iso'] < $today ) {
+				return $year;
+			}
+		}
 	}
 
 	return empty( $years ) ? '' : $years[0];
@@ -1288,7 +1351,7 @@ function arv_live_index_render( $args = array() ) {
 	// season pushed further down the thing they came for. The other years
 	// are a click away and each is its own URL.
 	$years  = arv_live_index_years( $rows );
-	$season = arv_live_index_season( $years, $args );
+	$season = arv_live_index_season( $years, $args, $rows );
 	$shown  = arv_live_index_for_season( $rows, $season );
 
 	$out = '<section class="arv-live-index">';
@@ -1302,6 +1365,8 @@ function arv_live_index_render( $args = array() ) {
 		$out .= '<p class="arv-live-index__intro">' . esc_html( $intro ) . '</p>';
 	}
 
+	$out .= arv_live_index_weekend( $rows );
+
 	$out .= arv_live_index_seasons( $years, $season );
 
 	$out .= '<ul class="arv-live-index__list">';
@@ -1311,6 +1376,79 @@ function arv_live_index_render( $args = array() ) {
 	}
 
 	return $out . '</ul></div></section>';
+}
+
+/**
+ * The races running today through the next three days, soonest first.
+ *
+ * @param array $rows Index rows.
+ * @return array
+ */
+function arv_live_index_this_weekend( $rows ) {
+	$today = arv_live_today();
+	$last  = gmdate( 'Y-m-d', strtotime( $today . ' 00:00:00 UTC' ) + 3 * DAY_IN_SECONDS );
+	$seen  = array();
+	$out   = array();
+
+	foreach ( $rows as $row ) {
+		if ( $row['iso'] < $today || $row['iso'] > $last || isset( $seen[ $row['url'] ] ) ) {
+			continue;
+		}
+
+		$seen[ $row['url'] ] = true;
+		$out[]               = $row;
+	}
+
+	usort(
+		$out,
+		function ( $a, $b ) {
+			return strcmp( $a['iso'] . $a['name'], $b['iso'] . $b['name'] );
+		}
+	);
+
+	return $out;
+}
+
+/**
+ * The board link for an index row: the same one its own page forwards to.
+ *
+ * @param array $row
+ * @return string
+ */
+function arv_live_index_board_url( $row ) {
+	$slug = ! empty( $row['edition']['live'] ) ? arv_live_store_slug( $row['edition']['live'] ) : '';
+
+	return ARV_LIVE_BASE . ( '' !== $slug ? $slug : $row['slug'] );
+}
+
+/**
+ * Live this weekend: a big button straight to the board for every race in
+ * the next few days. Nothing at all when none qualify.
+ *
+ * @param array $rows Index rows.
+ * @return string
+ */
+function arv_live_index_weekend( $rows ) {
+	$races = arv_live_index_this_weekend( $rows );
+
+	if ( empty( $races ) ) {
+		return '';
+	}
+
+	$out = '<div class="arv-live-index__weekend">'
+		. '<h3 class="arv-live-index__weekend-label">Live this weekend</h3>'
+		. '<ul class="arv-live-index__weekend-list">';
+
+	foreach ( $races as $row ) {
+		$day  = gmdate( 'D, M j', strtotime( $row['iso'] . ' 12:00:00 UTC' ) );
+		$out .= '<li class="arv-live-index__weekend-race">'
+			. '<span class="arv-live-index__weekend-name">' . esc_html( $row['name'] ) . '</span>'
+			. '<span class="arv-live-index__weekend-day">' . esc_html( $day ) . '</span>'
+			. '<a class="arv-live-index__weekend-go" href="' . esc_url( arv_live_index_board_url( $row ) ) . '">Live results</a>'
+			. '</li>';
+	}
+
+	return $out . '</ul></div>';
 }
 
 /**

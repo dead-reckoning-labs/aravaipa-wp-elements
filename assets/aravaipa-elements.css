@@ -6227,6 +6227,81 @@ a.arv-featured__app:focus-visible .arv-featured__app-label {
 	outline-offset: -2px;
 }
 
+/* Live this weekend. A scoreboard strip, not cards: square, flat, one big
+   button per race straight to the board. */
+.arv-live-index__weekend {
+	margin: 1.25rem 0 0;
+	padding: 1rem 1.25rem;
+	background: rgba(244, 244, 244, 0.06);
+	border-radius: 0;
+}
+
+.arv-live-index__weekend-label {
+	margin: 0 0 0.5rem;
+	font-size: var(--arv-fs-btn);
+	font-weight: 800;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	color: var(--arv-teal, #5bb5a2);
+}
+
+.arv-live-index__weekend-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.arv-live-index__weekend-race {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem 1rem;
+	padding: 0.6rem 0;
+}
+
+.arv-live-index__weekend-name {
+	flex: 1 1 14rem;
+	min-width: 0;
+	font-size: clamp(20px, 2.6vw, 28px);
+	font-weight: 800;
+	line-height: 1.15;
+	text-transform: uppercase;
+	color: #fff;
+}
+
+.arv-live-index__weekend-day {
+	flex: 0 0 auto;
+	font-size: var(--arv-fs-body);
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+	color: rgba(244, 244, 244, 0.72);
+}
+
+.arv-live-index__weekend-go,
+.arv-live-index__weekend-go:link,
+.arv-live-index__weekend-go:visited {
+	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 52px;
+	padding: 0.5rem 1.6rem;
+	background: var(--arv-teal, #5bb5a2);
+	color: #10201f;
+	font-size: var(--arv-fs-btn);
+	font-weight: 800;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	text-decoration: none;
+	border-radius: 0;
+}
+
+.arv-live-index__weekend-go:hover,
+.arv-live-index__weekend-go:focus-visible {
+	background: #ffffff;
+	color: #10201f;
+}
+
 @media (max-width: 619px) {
 	.arv-live-index__inner {
 		padding: 1.5rem 1rem 1.75rem;
@@ -6236,6 +6311,16 @@ a.arv-featured__app:focus-visible .arv-featured__app-label {
 	   and on a phone it costs a line to keep. */
 	.arv-live-index__go {
 		display: none;
+	}
+
+	.arv-live-index__weekend {
+		padding: 0.85rem 1rem;
+	}
+
+	.arv-live-index__weekend-go,
+	.arv-live-index__weekend-go:link,
+	.arv-live-index__weekend-go:visited {
+		flex: 1 1 100%;
 	}
 
 	/* Lined up under the name and the date, not under the logo. It was
