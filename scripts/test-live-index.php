@@ -28,6 +28,12 @@ function current_time( $f, $gmt = false ) {
 function __( $s, $d = '' ) {
 	return $s;
 }
+function esc_attr__( $s, $d = '' ) {
+	return htmlspecialchars( (string) $s, ENT_QUOTES, 'UTF-8' );
+}
+function esc_html__( $s, $d = '' ) {
+	return htmlspecialchars( (string) $s, ENT_QUOTES, 'UTF-8' );
+}
 function _n( $a, $b, $n, $d = '' ) {
 	return 1 === $n ? $a : $b;
 }
@@ -74,11 +80,18 @@ function update_option( $k, $v, $a = null ) {
 	$GLOBALS['t_options'][ $k ] = $v;
 	return true;
 }
+$GLOBALS['t_pages'] = array();
 function get_posts( $a = array() ) {
-	return array();
+	return isset( $a['meta_key'] ) ? array_keys( $GLOBALS['t_pages'] ) : array();
 }
-function add_query_arg( $args, $url = '' ) {
-	return $url . ( false === strpos( $url, '?' ) ? '?' : '&' ) . http_build_query( $args );
+function get_post_meta( $id, $k = '', $single = false ) {
+	return isset( $GLOBALS['t_pages'][ $id ] ) ? $GLOBALS['t_pages'][ $id ]['slug'] : '';
+}
+function get_permalink( $id = 0 ) {
+	return isset( $GLOBALS['t_pages'][ $id ] ) ? $GLOBALS['t_pages'][ $id ]['url'] : 'https://www.aravaiparunning.com/live-results/';
+}
+function add_query_arg( $k, $v = '', $url = '' ) {
+	return $url . ( false === strpos( $url, '?' ) ? '?' : '&' ) . $k . '=' . rawurlencode( $v );
 }
 function remove_query_arg( $k, $url = '' ) {
 	return $url;
@@ -236,6 +249,43 @@ foreach ( $rows as $row ) {
 t( 'no row listed under a year its board slug does not name', empty( $bad ) );
 t( 'no 2027 season on 2026-12-18 fixture', ! in_array( '2027', arv_live_index_years( $rows ), true ) );
 t( 'race calendar dates untouched', '2027-10-30' === $GLOBALS['t_races'][1]['iso'] );
+
+echo "live this weekend:\n";
+$pages = fixture();
+$GLOBALS['t_races'][] = race( 'Old Pueblo', '2026-12-17', 'old_pueblo-2026' );
+$GLOBALS['t_races'][] = race( 'Edge Day Race', '2026-12-21', 'edge_day-2026' );
+$pages[]              = page( 'old_pueblo-2026' );
+$pages[]              = page( 'edge_day-2026' );
+$rows                 = rows( $pages );
+$names                = array_map(
+	function ( $r ) {
+		return $r['name'];
+	},
+	arv_live_index_this_weekend( $rows )
+);
+t( 'Desert Solstice 2026-12-19 is live this weekend', in_array( 'Desert Solstice Track Invitational', $names, true ) );
+t( 'a race 3 days out (2026-12-21) is included', in_array( 'Edge Day Race', $names, true ) );
+t( 'a race 4+ days out (2026-12-23) is excluded', ! in_array( 'Far Out Race', $names, true ) );
+t( 'a past race (2026-12-17) is excluded', ! in_array( 'Old Pueblo', $names, true ) );
+$html = arv_live_index_weekend( $rows );
+t( 'weekend block says Live this weekend', false !== strpos( $html, 'Live this weekend' ) );
+t( 'solstice button goes to its board', false !== strpos( $html, 'href="https://live.aravaiparunning.com/#/desert_solstice-2026"' ) );
+t( 'weekend block has no em dash', false === strpos( $html, "\u{2014}" ) );
+t( 'empty weekend renders nothing', '' === arv_live_index_weekend( rows( array( page( 'javelina_jundred-2026' ) ) ) ) );
+
+echo "render:\n";
+$GLOBALS['t_pages'] = array();
+foreach ( fixture() as $pg ) {
+	$GLOBALS['t_pages'][ $pg['id'] ] = $pg;
+}
+$html = arv_live_index_render( array() );
+$wk   = strpos( $html, 'Live this weekend' );
+$sw   = strpos( $html, 'arv-live-index__seasons' );
+t( 'render: weekend block sits above the season switcher', false !== $wk && false !== $sw && $wk < $sw );
+t( 'render: 2026 is the current season', false !== strpos( $html, 'is-current" aria-current="page">2026<' ) );
+t( 'render: snow mountain listed in 2026', false !== strpos( $html, 'snow_mountain_ranch-2026' ) );
+t( 'render: no 2027 season button', false === strpos( $html, '>2027<' ) );
+file_put_contents( sys_get_temp_dir() . '/arv-live-index.html', $html );
 
 echo "\n$pass passed, $fail failed\n";
 exit( $fail > 0 ? 1 : 0 );

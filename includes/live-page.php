@@ -1114,6 +1114,7 @@ function arv_live_index_row( $page ) {
 
 	return array(
 		'name'    => $name,
+		'slug'    => $slug,
 		'iso'     => $iso,
 		'edition' => $edition,
 		'meta'    => $meta,
@@ -1364,6 +1365,8 @@ function arv_live_index_render( $args = array() ) {
 		$out .= '<p class="arv-live-index__intro">' . esc_html( $intro ) . '</p>';
 	}
 
+	$out .= arv_live_index_weekend( $rows );
+
 	$out .= arv_live_index_seasons( $years, $season );
 
 	$out .= '<ul class="arv-live-index__list">';
@@ -1373,6 +1376,79 @@ function arv_live_index_render( $args = array() ) {
 	}
 
 	return $out . '</ul></div></section>';
+}
+
+/**
+ * The races running today through the next three days, soonest first.
+ *
+ * @param array $rows Index rows.
+ * @return array
+ */
+function arv_live_index_this_weekend( $rows ) {
+	$today = arv_live_today();
+	$last  = gmdate( 'Y-m-d', strtotime( $today . ' 00:00:00 UTC' ) + 3 * DAY_IN_SECONDS );
+	$seen  = array();
+	$out   = array();
+
+	foreach ( $rows as $row ) {
+		if ( $row['iso'] < $today || $row['iso'] > $last || isset( $seen[ $row['url'] ] ) ) {
+			continue;
+		}
+
+		$seen[ $row['url'] ] = true;
+		$out[]               = $row;
+	}
+
+	usort(
+		$out,
+		function ( $a, $b ) {
+			return strcmp( $a['iso'] . $a['name'], $b['iso'] . $b['name'] );
+		}
+	);
+
+	return $out;
+}
+
+/**
+ * The board link for an index row: the same one its own page forwards to.
+ *
+ * @param array $row
+ * @return string
+ */
+function arv_live_index_board_url( $row ) {
+	$slug = ! empty( $row['edition']['live'] ) ? arv_live_store_slug( $row['edition']['live'] ) : '';
+
+	return ARV_LIVE_BASE . ( '' !== $slug ? $slug : $row['slug'] );
+}
+
+/**
+ * Live this weekend: a big button straight to the board for every race in
+ * the next few days. Nothing at all when none qualify.
+ *
+ * @param array $rows Index rows.
+ * @return string
+ */
+function arv_live_index_weekend( $rows ) {
+	$races = arv_live_index_this_weekend( $rows );
+
+	if ( empty( $races ) ) {
+		return '';
+	}
+
+	$out = '<div class="arv-live-index__weekend">'
+		. '<h3 class="arv-live-index__weekend-label">Live this weekend</h3>'
+		. '<ul class="arv-live-index__weekend-list">';
+
+	foreach ( $races as $row ) {
+		$day  = gmdate( 'D, M j', strtotime( $row['iso'] . ' 12:00:00 UTC' ) );
+		$out .= '<li class="arv-live-index__weekend-race">'
+			. '<span class="arv-live-index__weekend-name">' . esc_html( $row['name'] ) . '</span>'
+			. '<span class="arv-live-index__weekend-day">' . esc_html( $day ) . '</span>'
+			. '<a class="arv-live-index__weekend-go" href="' . esc_url( arv_live_index_board_url( $row ) ) . '">Live results</a>'
+			. '</li>';
+	}
+
+	return $out . '</ul></div>';
 }
 
 /**
