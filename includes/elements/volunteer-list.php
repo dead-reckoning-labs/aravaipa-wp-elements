@@ -2,7 +2,7 @@
 /**
  * Aravaipa Volunteer List: every upcoming race with one Volunteer button.
  *
- * The rows, the RaceGoat or iVolunteer decision and the markup all live in
+ * The rows, the RaceGoat or "open soon" decision and the markup all live in
  * includes/volunteer-list.php, which the [aravaipa_volunteer_list]
  * shortcode renders through too, so both routes give the same list.
  */
