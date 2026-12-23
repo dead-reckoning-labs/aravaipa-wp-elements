@@ -2,7 +2,7 @@
 /**
  * Volunteer List: every upcoming race with one Volunteer button each.
  *
- * Replaces the iVolunteer iframe on /volunteer/. Rows come from the race
+ * The list on /volunteer/. Rows come from the race
  * store (the Races post type the season calendar reads), date order, virtual
  * races left out. Each row's button picks its own destination:
  *
@@ -12,26 +12,17 @@
  *     expands a panel under the row and loads RaceGoat's own volunteer
  *     widget for that race into it on first open. RaceGoat pages refuse to
  *     be framed, so the widget is the inline form.
- *   - iVolunteer: the race's own event page, stored per race in the
- *     _arv_volunteer_url meta. The button expands the same kind of panel
- *     and frames that event page in it, created on first open only.
- *     iVolunteer allows framing from aravaiparunning.com (CSP
- *     frame-ancestors), so the signup works inside the row.
- *   - iVolunteer home: a race with no event of its own gets a plain
- *     "Sign up on iVolunteer" link to the home page, never a frame of the
- *     whole home page and never another race's event.
+ *   - Open soon: every other race says "Volunteer signups open soon", plain
+ *     text with no link.
  *
- * Inline iVolunteer panels end with a small "Open full page" link (new tab).
- * RaceGoat widget panels do not: the widget carries its own title and flow.
- *
- * A race flips from iVolunteer to RaceGoat on its own the first time it
- * shows up in the feed: nothing here names a race.
+ * A race flips to its RaceGoat button on its own the first time it shows up
+ * in the feed: nothing here names a race.
  *
  * Network: two cached reads, both racegoat.com and both public (the org
- * feed here, and the per-event embed through arv_rg_embed()). Nothing is
- * fetched from iVolunteer, ever. A failed or slow read (3 s timeout) is
- * cached for 15 minutes and every row falls back to iVolunteer, so the page
- * always renders.
+ * feed here, and the per-event embed through arv_rg_embed()). A failed or
+ * slow feed read (3 s timeout) is remembered for 15 minutes, and the last
+ * good feed is used meanwhile, so an open signup never turns back into
+ * "open soon" because one read failed.
  *
  * @package Aravaipa_Elements
  */
@@ -43,9 +34,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 /** RaceGoat org whose volunteer feed decides the RaceGoat rows. */
 const ARV_VOL_RG_ORG = 'aravaipa';
 
-/** The iVolunteer home page, for races with no event of their own. */
-const ARV_VOL_IVOL_ROOT = 'https://aravaiparunning.ivolunteer.com/';
-
 /** How long a good feed answer is trusted. */
 const ARV_VOL_FEED_TTL = 6 * 3600;
 
@@ -54,6 +42,9 @@ const ARV_VOL_FEED_FAIL_TTL = 15 * 60;
 
 /** Transient key for the feed. */
 const ARV_VOL_FEED_KEY = 'arv_vol_rg_feed';
+
+/** Option holding the last good feed, used while a read fails. */
+const ARV_VOL_FEED_LAST = 'arv_vol_rg_feed_last';
 
 /**
  * Division labels, in tab order.
@@ -98,27 +89,25 @@ function arv_vol_states() {
 }
 
 /**
- * Register the two per-race meta fields this list reads.
+ * Register the per-race meta field this list reads.
  */
 function arv_vol_register_meta() {
 	if ( ! function_exists( 'register_post_meta' ) || ! defined( 'ARV_RACE_POST_TYPE' ) ) {
 		return;
 	}
 
-	foreach ( array( '_arv_volunteer_url', '_arv_division' ) as $key ) {
-		register_post_meta(
-			ARV_RACE_POST_TYPE,
-			$key,
-			array(
-				'type'          => 'string',
-				'single'        => true,
-				'show_in_rest'  => true,
-				'auth_callback' => function () {
-					return current_user_can( 'edit_posts' );
-				},
-			)
-		);
-	}
+	register_post_meta(
+		ARV_RACE_POST_TYPE,
+		'_arv_division',
+		array(
+			'type'          => 'string',
+			'single'        => true,
+			'show_in_rest'  => true,
+			'auth_callback' => function () {
+				return current_user_can( 'edit_posts' );
+			},
+		)
+	);
 }
 add_action( 'init', 'arv_vol_register_meta' );
 
@@ -168,14 +157,15 @@ function arv_vol_norm( $name ) {
 
 /**
  * RaceGoat's public volunteer feed for the org, reduced to slug => race,
- * cached. Null when the feed could not be read.
+ * cached. When the feed cannot be read this is the last good answer, or null
+ * when there has never been one.
  *
  * @return array|null slug => array( name, month )
  */
 function arv_vol_feed() {
 	$cached = function_exists( 'get_transient' ) ? get_transient( ARV_VOL_FEED_KEY ) : false;
 	if ( is_array( $cached ) ) {
-		return empty( $cached['ok'] ) ? null : $cached['data'];
+		return empty( $cached['ok'] ) ? arv_vol_feed_last() : $cached['data'];
 	}
 
 	$data = null;
@@ -220,13 +210,30 @@ function arv_vol_feed() {
 		);
 	}
 
+	if ( null === $data ) {
+		return arv_vol_feed_last();
+	}
+
+	update_option( ARV_VOL_FEED_LAST, $data, false );
+
 	return $data;
+}
+
+/**
+ * The last good feed, or null when there has never been one.
+ *
+ * @return array|null
+ */
+function arv_vol_feed_last() {
+	$last = get_option( ARV_VOL_FEED_LAST );
+	return is_array( $last ) ? $last : null;
 }
 
 /**
  * True when the RaceGoat event is still pre-launch: its embed says
  * "upcoming" with an open time still ahead. Unknown (no embed) counts as
- * not launched, so the row stays on iVolunteer.
+ * launched: the feed already says shifts are posted, and hiding an open
+ * signup is worse than a button that opens a little early.
  *
  * @param string $slug
  * @param int    $now
@@ -235,7 +242,7 @@ function arv_vol_feed() {
 function arv_vol_rg_prelaunch( $slug, $now ) {
 	$embed = function_exists( 'arv_rg_embed' ) ? arv_rg_embed( $slug ) : null;
 	if ( ! is_array( $embed ) ) {
-		return true;
+		return false;
 	}
 	if ( isset( $embed['status'] ) && 'upcoming' === $embed['status'] && ! empty( $embed['opensAt'] ) ) {
 		$opens = strtotime( (string) $embed['opensAt'] );
@@ -276,7 +283,7 @@ function arv_vol_page_slug( $page ) {
 }
 
 /**
- * Upcoming store races with their post id and volunteer meta.
+ * Upcoming store races with their post id and division meta.
  *
  * @return array
  */
@@ -301,7 +308,6 @@ function arv_vol_store_races() {
 			continue;
 		}
 		$race['post_id']       = (int) $post->ID;
-		$race['volunteer_url'] = (string) get_post_meta( $post->ID, '_arv_volunteer_url', true );
 		$race['division_meta'] = (string) get_post_meta( $post->ID, '_arv_division', true );
 		$races[]               = $race;
 	}
@@ -312,7 +318,7 @@ function arv_vol_store_races() {
 /**
  * Turn store races into list rows.
  *
- * @param array  $races Store race arrays plus post_id, volunteer_url, division_meta.
+ * @param array  $races Store race arrays plus post_id, division_meta.
  * @param string $today Y-m-d; races before it are left out.
  * @param int    $now   Unix time for the pre-launch guard.
  * @return array
@@ -345,14 +351,15 @@ function arv_vol_rows( $races, $today, $now ) {
 			}
 		}
 
-		$mode = 'ivolunteer';
-		if ( '' !== $slug && is_array( $feed ) && isset( $feed[ $slug ] ) && ! arv_vol_rg_prelaunch( $slug, $now ) ) {
-			$mode = 'racegoat';
+		// RaceGoat dropped the year from some addresses (devil-after-dark-2027 is devil-after-dark now).
+		$bare = preg_replace( '/-\d{4}$/', '', $slug );
+		if ( '' !== $slug && is_array( $feed ) && ! isset( $feed[ $slug ] ) && isset( $feed[ $bare ] ) && substr( $iso, 0, 7 ) === $feed[ $bare ]['month'] ) {
+			$slug = $bare;
 		}
 
-		$vurl = isset( $race['volunteer_url'] ) ? trim( (string) $race['volunteer_url'] ) : '';
-		if ( 0 !== strpos( $vurl, ARV_VOL_IVOL_ROOT ) ) {
-			$vurl = ARV_VOL_IVOL_ROOT;
+		$mode = 'soon';
+		if ( '' !== $slug && is_array( $feed ) && isset( $feed[ $slug ] ) && ! arv_vol_rg_prelaunch( $slug, $now ) ) {
+			$mode = 'racegoat';
 		}
 
 		$rows[] = array(
@@ -366,10 +373,7 @@ function arv_vol_rows( $races, $today, $now ) {
 			'page'     => isset( $race['page'] ) ? (string) $race['page'] : '',
 			'mode'     => $mode,
 			'rg_slug'  => 'racegoat' === $mode ? $slug : '',
-			// Framed only when it is a plain event code on our iVolunteer
-			// site, the same rule the script applies before making the frame.
-			'ivol_own' => 'racegoat' !== $mode && 1 === preg_match( '#^https://aravaiparunning\.ivolunteer\.com/[A-Za-z0-9_-]+/?$#', $vurl ),
-			'url'      => 'racegoat' === $mode ? 'https://racegoat.com/events/' . $slug . '/volunteer' : $vurl,
+			'url'      => 'racegoat' === $mode ? 'https://racegoat.com/events/' . $slug . '/volunteer' : '',
 		);
 	}
 
@@ -494,17 +498,15 @@ function arv_vol_render( $args = array() ) {
 		}
 		$h .= '</div>';
 
-		$inline = 'racegoat' === $row['mode'] || ! empty( $row['ivol_own'] );
-		if ( $inline ) {
+		if ( 'racegoat' === $row['mode'] ) {
 			// A real link first, so the button still works with scripts off;
 			// the script turns it into the toggle for the inline panel.
 			$h .= '<a class="arv-vol__btn" href="' . esc_url( $row['url'] ) . '" target="_blank" rel="noopener" data-arv-vol-open="' . esc_attr( $pid ) . '" aria-controls="' . esc_attr( $pid ) . '" aria-expanded="false">Volunteer</a>';
 		} else {
-			$h .= '<a class="arv-vol__btn arv-vol__btn--out" href="' . esc_url( $row['url'] ) . '" target="_blank" rel="noopener">Sign up on iVolunteer</a>';
+			$h .= '<span class="arv-vol__soon">Volunteer signups open soon</span>';
 		}
 		$h .= '</div>';
 
-		$full = '<a class="arv-vol__full" href="' . esc_url( $row['url'] ) . '" target="_blank" rel="noopener">Open full page</a>';
 		if ( 'racegoat' === $row['mode'] ) {
 			$h .= '<div class="arv-vol__panel" id="' . esc_attr( $pid ) . '" hidden data-racegoat-org="' . esc_attr( ARV_VOL_RG_ORG ) . '" data-racegoat-slug="' . esc_attr( $row['rg_slug'] ) . '">';
 			// Inline signup form (racegoat PR 1736): guests sign up right here; the
@@ -512,12 +514,6 @@ function arv_vol_render( $args = array() ) {
 			// aravaiparunning.com hosts.
 			$h .= '<template><div data-racegoat-volunteer-signup="' . esc_attr( $row['rg_slug'] ) . '" data-racegoat-theme="host" data-racegoat-branding="none"></div></template>';
 			$h .= '<div class="arv-vol__slot"></div>';
-			$h .= '</div>';
-		} elseif ( ! empty( $row['ivol_own'] ) ) {
-			// The script makes the iframe on first open, so no iVolunteer
-			// page loads until someone asks for it.
-			$h .= '<div class="arv-vol__panel" id="' . esc_attr( $pid ) . '" hidden data-arv-vol-frame="' . esc_url( $row['url'] ) . '" data-arv-vol-title="' . esc_attr( 'Volunteer at ' . $row['name'] . ' on iVolunteer' ) . '">';
-			$h .= '<div class="arv-vol__slot"></div>' . $full;
 			$h .= '</div>';
 		}
 
