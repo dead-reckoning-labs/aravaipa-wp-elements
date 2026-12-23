@@ -248,6 +248,16 @@ $r = rows_of( arv_vol_render( array( 'races' => $races, 'today' => '2026-11-17',
 ok( 'racegoat' === $r['mode'] && 'whiskey-basin-trail-runs' === $r['slug'] && $r['toggle'], 'Whiskey Basin turns into a RaceGoat button once it is in the feed, even when its own race read fails' );
 list( $GLOBALS['t_feed'], $GLOBALS['t_transients'], $GLOBALS['t_options'], $GLOBALS['t_requests'] ) = $keep;
 
+// RaceGoat renamed devil-after-dark-2027 to devil-after-dark; the race still holds the old address.
+$alone = array_values( array_filter( $races, function ( $r ) { return 'Devil After Dark' === $r['name']; } ) );
+foreach ( array( '2027-09' => 'racegoat', '2026-09' => 'soon' ) as $month => $want ) {
+	reset_state();
+	$GLOBALS['t_feed'] = feed( array( array( 'devil-after-dark', 'Devil After Dark Runs', $month ) ) );
+	$r = rows_of( arv_vol_render( array( 'races' => $alone, 'today' => '2026-11-17', 'now' => $now ) ) )['Devil After Dark'];
+	ok( $want === $r['mode'] && ( 'racegoat' === $want ? 'devil-after-dark' : '' ) === $r['slug'], "a race with the old address of a renamed event, feed month $month: $want" );
+}
+list( $GLOBALS['t_feed'], $GLOBALS['t_transients'], $GLOBALS['t_options'], $GLOBALS['t_requests'] ) = $keep;
+
 $racegoat_markup = substr_count( $html, 'data-racegoat-volunteer-signup=' );
 ok( 4 === $racegoat_markup, "widget markup only on the 4 launched feed races (got $racegoat_markup)" );
 

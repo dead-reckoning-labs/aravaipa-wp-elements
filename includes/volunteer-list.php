@@ -351,6 +351,12 @@ function arv_vol_rows( $races, $today, $now ) {
 			}
 		}
 
+		// RaceGoat dropped the year from some addresses (devil-after-dark-2027 is devil-after-dark now).
+		$bare = preg_replace( '/-\d{4}$/', '', $slug );
+		if ( '' !== $slug && is_array( $feed ) && ! isset( $feed[ $slug ] ) && isset( $feed[ $bare ] ) && substr( $iso, 0, 7 ) === $feed[ $bare ]['month'] ) {
+			$slug = $bare;
+		}
+
 		$mode = 'soon';
 		if ( '' !== $slug && is_array( $feed ) && isset( $feed[ $slug ] ) && ! arv_vol_rg_prelaunch( $slug, $now ) ) {
 			$mode = 'racegoat';
