@@ -87,6 +87,30 @@ function arv_event_options_norm( $s ) {
 	return trim( preg_replace( '/\s+/', ' ', strtolower( remove_accents( (string) $s ) ) ) );
 }
 
+/** Requests one email address, or one visitor, can send in an hour. */
+const ARV_EVENT_OPTIONS_PER_HOUR = 5;
+
+/**
+ * Count this request against its email address and its visitor. False once
+ * either has used up its hour, so the form can't be used to mail strangers.
+ */
+function arv_event_options_allow( $email ) {
+	$ids  = array_filter( array( strtolower( $email ), arv_rt_apply_rr_request_ip() ) );
+	$keys = array();
+	foreach ( $ids as $id ) {
+		$keys[] = 'arv_evopt_n_' . substr( hash( 'sha256', $id . '|' . wp_salt( 'nonce' ) ), 0, 20 );
+	}
+	foreach ( $keys as $key ) {
+		if ( (int) get_transient( $key ) >= ARV_EVENT_OPTIONS_PER_HOUR ) {
+			return false;
+		}
+	}
+	foreach ( $keys as $key ) {
+		set_transient( $key, (int) get_transient( $key ) + 1, HOUR_IN_SECONDS );
+	}
+	return true;
+}
+
 /** 'yes', 'no' or 'unknown' (roster unavailable). */
 function arv_event_options_match( $ev, $name ) {
 	$roster = arv_event_options_roster( $ev['momentum'] );
@@ -145,6 +169,9 @@ add_shortcode(
 		if ( 'err' === $state ) {
 			echo '<p class="err">Please fill in your name, the email you registered with, your distance and a choice.</p>';
 		}
+		if ( 'many' === $state ) {
+			echo '<p class="err">Too many requests in the last hour. Please try again later or email <a href="mailto:info@aravaiparunning.com">info@aravaiparunning.com</a>.</p>';
+		}
 		$deadline = new DateTime( $ev['deadline'], new DateTimeZone( $ev['tz'] ) );
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
 		echo '<input type="hidden" name="action" value="arv_event_options">';
@@ -193,6 +220,10 @@ function arv_event_options_handle() {
 		wp_safe_redirect( add_query_arg( 'arv_evopt', 'err', $back ) );
 		exit;
 	}
+	if ( ! arv_event_options_allow( $email ) ) {
+		wp_safe_redirect( add_query_arg( 'arv_evopt', 'many', $back ) );
+		exit;
+	}
 	$match = arv_event_options_match( $ev, $name );
 	wp_insert_post(
 		array(
@@ -211,12 +242,15 @@ function arv_event_options_handle() {
 			),
 		)
 	);
-	$label   = $choices[ $choice ];
-	$summary = "Event: {$ev['name']} ({$ev['race_date']})\nName: {$name}\nEmail: {$email}\nDistance: {$distance}\nChoice: {$label}\n" . ( $note ? "Note: {$note}\n" : '' );
+	$label = $choices[ $choice ];
+	// Anyone can type any address here, so the email carries no free text: the
+	// note stays out, and the name goes in only when it is on the roster.
+	$known   = 'yes' === $match;
+	$summary = "Event: {$ev['name']} ({$ev['race_date']})\n" . ( $known ? "Name: {$name}\n" : '' ) . "Email: {$email}\nDistance: {$distance}\nChoice: {$label}\n";
 	wp_mail(
 		$email,
 		'We got your request: ' . $ev['name'],
-		"Hi {$name},\n\nThanks for letting us know. Here is what we received:\n\n{$summary}\nOur team will process your request and follow up within a few business days. Questions? Reply to this email or write to info@aravaiparunning.com.\n\nThe Aravaipa Team\n",
+		( $known ? "Hi {$name}" : 'Hi' ) . ",\n\nThanks for letting us know. Here is what we received:\n\n{$summary}\nOur team will process your request and follow up within a few business days. Questions? Reply to this email or write to info@aravaiparunning.com.\n\nThe Aravaipa Team\n",
 		array( 'From: Aravaipa Running <info@aravaiparunning.com>', 'Reply-To: info@aravaiparunning.com' )
 	);
 	wp_safe_redirect( add_query_arg( 'arv_evopt', 'sent', $back ) );
