@@ -3,7 +3,8 @@
  * Volunteer List (includes/volunteer-list.php), without WordPress: date
  * order, past and virtual races left out, RaceGoat rows only for races in
  * the org volunteer feed that are not in pre-launch, "open soon" text with
- * no link everywhere else, no iVolunteer link anywhere, a feed failure using
+ * no link everywhere else, a partner race's own https link when it has one,
+ * no iVolunteer link anywhere, a feed failure using
  * the last good feed (and cached), filters built from the data, no outbound
  * request anywhere but racegoat.com, escaped output, no em dash.
  *
@@ -184,7 +185,8 @@ $races = array(
 	array( 'post_id' => 5, 'name' => 'Devil After Dark', 'iso' => '2027-09-04', 'location' => 'Las Vegas, NV', 'register' => 'https://racegoat.com/events/devil-after-dark-2027', 'page' => 'https://www.aravaiparunning.com/devil-after-dark/', 'volunteer_url' => '' ),
 	array( 'post_id' => 6, 'name' => 'Ram Party', 'iso' => '2027-05-15', 'location' => 'Colorado Springs, CO', 'register' => 'https://racegoat.com/events/ram-party-2027', 'page' => 'https://www.aravaiparunning.com/ram-party/', 'volunteer_url' => '' ),
 	array( 'post_id' => 7, 'name' => 'Sinister Night Rides', 'iso' => '2027-04-23', 'location' => 'Queen Creek, AZ', 'register' => '', 'page' => '', 'volunteer_url' => '' ),
-	array( 'post_id' => 8, 'name' => 'Run <b>Around</b> Tucson', 'iso' => '2027-01-23', 'location' => 'Tucson, AZ', 'register' => '', 'page' => 'https://www.aravaiparunning.com/rat/', 'volunteer_url' => 'https://evil.example.com/x' ),
+	array( 'post_id' => 8, 'name' => 'Run <b>Around</b> Tucson', 'iso' => '2027-01-23', 'location' => 'Tucson, AZ', 'register' => '', 'page' => 'https://www.aravaiparunning.com/rat/', 'volunteer_url' => 'http://plain.example.com/x' ),
+	array( 'post_id' => 11, 'name' => 'Stump Jump', 'iso' => '2027-03-06', 'location' => 'Chattanooga, TN', 'register' => '', 'page' => 'https://www.aravaiparunning.com/bad-beard/', 'volunteer_url' => 'https://partner.example.com/contact?a=1&b="2"' ),
 	array( 'post_id' => 10, 'name' => 'Mountain Ridge Trail Race', 'iso' => '2027-04-10', 'location' => 'Highlands Ranch, CO', 'register' => 'https://racegoat.com/events/mountain-ridge-2027', 'page' => '', 'volunteer_url' => '' ),
 );
 
@@ -211,7 +213,7 @@ $html = arv_vol_render( array( 'races' => $races, 'today' => '2026-11-17', 'now'
 $rows = rows_of( $html );
 $names = array_keys( $rows );
 
-ok( array( 'Fat Ox', 'Coldwater Hundred', 'Run <b>Around</b> Tucson', 'Mountain Ridge Trail Race', 'Whiskey Basin Trail Runs', 'Sinister Night Rides', 'Ram Party', 'Devil After Dark' ) === $names, 'rows in date order: ' . implode( ', ', $names ) );
+ok( array( 'Fat Ox', 'Coldwater Hundred', 'Run <b>Around</b> Tucson', 'Stump Jump', 'Mountain Ridge Trail Race', 'Whiskey Basin Trail Runs', 'Sinister Night Rides', 'Ram Party', 'Devil After Dark' ) === $names, 'rows in date order: ' . implode( ', ', $names ) );
 ok( ! isset( $rows['Pass Mountain'] ), 'past race left out' );
 ok( ! isset( $rows['Merry Vertmas'] ) && false === strpos( $html, 'Worldwide' ), 'virtual (Worldwide) race left out' );
 
@@ -227,7 +229,7 @@ foreach ( array(
 	'Devil After Dark'         => 'in the feed but in pre-launch (upcoming, opens in the future)',
 	'Fat Ox'                   => 'not in the feed, old iVolunteer event fo26 still in its meta',
 	'Whiskey Basin Trail Runs' => 'not in the feed, old iVolunteer event wb27 still in its meta',
-	'Run <b>Around</b> Tucson' => 'not in the feed, a foreign URL in its meta',
+	'Run <b>Around</b> Tucson' => 'not in the feed, a link that is not https in its meta',
 ) as $name => $why ) {
 	$r = $rows[ $name ];
 	ok( 'soon' === $r['mode'] && '' === $r['slug'] && '' === $r['href'] && '' === $r['label'] && ! $r['toggle'], "$name ($why): no button, no link, no panel" );
@@ -238,7 +240,13 @@ foreach ( array( 'Coldwater Hundred', 'Ram Party', 'Sinister Night Rides', 'Moun
 	ok( $r['toggle'] && 'Volunteer' === $r['label'] && false === strpos( $r['html'], 'arv-vol__soon' ), "$name: Volunteer button, no open soon text" );
 	ok( preg_match( '#</template><div class="arv-vol__slot"></div></div>#', $r['html'] ) === 1, "$name: the panel ends at the widget slot" );
 }
-ok( false === stripos( $html, 'ivolunteer' ) && false === strpos( $html, 'evil.example.com' ), 'no iVolunteer link or word anywhere in the output, and no foreign URL' );
+ok( false === stripos( $html, 'ivolunteer' ) && false === strpos( $html, 'plain.example.com' ), 'no iVolunteer link or word anywhere in the output, and no http link' );
+
+$r = $rows['Stump Jump'];
+ok( 'link' === $r['mode'] && 'https://partner.example.com/contact?a=1&b="2"' === $r['href'] && 'Volunteer' === $r['label'] && ! $r['toggle'] && false === strpos( $r['html'], 'arv-vol__panel' ), 'a partner race with its own https link: Volunteer button to it, no panel' );
+ok( false !== strpos( $r['html'], 'contact?a=1&amp;b=&quot;2&quot;" target="_blank" rel="noopener">' ), 'the partner link is escaped and opens in a new tab' );
+$both = array( array( 'volunteer_url' => 'https://partner.example.com/' ) + $races[3] );
+ok( 'racegoat' === arv_vol_rows( $both, '2026-11-17', $now )[0]['mode'], 'RaceGoat wins over a race\'s own link' );
 
 // A race whose shifts are posted later gets its button with nothing else changed.
 $keep = array( $GLOBALS['t_feed'], $GLOBALS['t_transients'], $GLOBALS['t_options'], $GLOBALS['t_requests'] );
@@ -296,7 +304,7 @@ foreach ( array( 'error' => 'WP_Error', 500 => 'HTTP 500', 'badjson' => 'bad JSO
 	reset_state();
 	$h = arv_vol_render( array( 'races' => $races, 'today' => '2026-11-17', 'now' => $now ) );
 	$r = rows_of( $h );
-	ok( 8 === count( $r ) && 8 === substr_count( $h, 'arv-vol__soon' ), "feed $label with no good feed ever: every row still renders, as open soon" );
+	ok( 9 === count( $r ) && 8 === substr_count( $h, 'arv-vol__soon' ) && 'link' === $r['Stump Jump']['mode'], "feed $label with no good feed ever: every row still renders, as open soon or with its own link" );
 	ok( isset( $GLOBALS['t_transients'][ ARV_VOL_FEED_KEY ] ) && empty( $GLOBALS['t_transients'][ ARV_VOL_FEED_KEY ]['ok'] ) && ARV_VOL_FEED_FAIL_TTL === $GLOBALS['t_ttl'][ ARV_VOL_FEED_KEY ], "feed $label: failure cached 15 min" );
 	$c = count( $GLOBALS['t_requests'] );
 	arv_vol_render( array( 'races' => $races, 'today' => '2026-11-17', 'now' => $now ) );
@@ -311,7 +319,7 @@ ok( false === strpos( $h, 'arv-vol__tabs' ), 'no division tabs when the data has
 ok( '' === arv_vol_render( array( 'races' => array(), 'today' => '2026-11-17', 'now' => $now ) ), 'nothing to show renders nothing' );
 
 $src = file_get_contents( ARV_ELEMENTS_PATH . 'includes/volunteer-list.php' ) . file_get_contents( ARV_ELEMENTS_PATH . 'assets/aravaipa-volunteer.js' );
-ok( ! preg_match( '/ultrasignup|runsignup|ivolunteer/i', $src ), 'no UltraSignup, RunSignUp or iVolunteer anywhere in the list code' );
+ok( ! preg_match( '#https?://[^\s\'"]*(ultrasignup|runsignup|ivolunteer)#i', $src ), 'no UltraSignup, RunSignUp or iVolunteer address written into the list code' );
 ok( ! preg_match( '/wp_remote_\w+\(\s*[\'"]https?:\/\/(?!racegoat\.com)/', $src ), 'no outbound request to any host but racegoat.com in the source' );
 ok( false === strpos( $src, "\u{2014}" ), 'no em dash in the source' );
 $css = file_get_contents( ARV_ELEMENTS_PATH . 'assets/aravaipa-elements.css' );
