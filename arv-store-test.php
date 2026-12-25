@@ -7536,6 +7536,18 @@ t( 'its price',                        isset( $a11y_atr['offers'][0]['price'] ) 
 t( 'its url is the page',              'https://www.aravaiparunning.com/arizona-trail-race/' === $a11y_atr['url'] );
 t( 'no embed, no event',               array() === arv_rg_page_event( 9102 ) );
 
+$later_offers = arv_rg_offers( array( 'status' => 'open', 'opensAt' => '2027-01-01T19:00:00.000Z', 'distances' => array(
+	array( 'name' => '100K', 'priceCents' => 30000, 'state' => 'open', 'left' => 50, 'opensLater' => null ),
+	array( 'name' => '31K', 'priceCents' => 10000, 'state' => 'open', 'left' => 50, 'opensLater' => 'Jan 3, 2027, 12:00 pm MST' ),
+	array( 'name' => '20K', 'priceCents' => 8000, 'state' => 'few', 'left' => 4 ),
+	array( 'name' => '10K', 'priceCents' => 5000, 'state' => 'soldout', 'left' => null ),
+) ), 'https://example.com/' );
+t( 'an open distance is in stock',     'https://schema.org/InStock' === $later_offers[0]['availability'] && '2027-01-01T19:00:00+00:00' === $later_offers[0]['validFrom'] );
+t( 'a later distance is a preorder',   'https://schema.org/PreOrder' === $later_offers[1]['availability'] );
+t( 'a few spots left is not sold out',  'https://schema.org/LimitedAvailability' === $later_offers[2]['availability'] );
+t( 'sold out stays sold out',          'https://schema.org/SoldOut' === $later_offers[3]['availability'] );
+t( 'from its own opening',             '2027-01-03T19:00:00+00:00' === $later_offers[1]['validFrom'] );
+
 
 echo "\n$pass passed, $fail failed\n";
 exit( $fail > 0 ? 1 : 0 );

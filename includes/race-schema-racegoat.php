@@ -302,7 +302,14 @@ function arv_rg_offers( $embed, $url ) {
 
 		$state = isset( $d['state'] ) ? strtolower( (string) $d['state'] ) : $status;
 
-		if ( 'open' === $status && 'open' === $state ) {
+		// opensLater ("Jan 3, 12:00 pm MST") is set while a distance opens after its race and is not open yet.
+		$later = isset( $d['opensLater'] ) && is_string( $d['opensLater'] ) ? $d['opensLater'] : '';
+		$from  = '' !== $later ? $later : $opens;
+		$free  = in_array( $state, array( 'open', 'few' ), true );
+
+		if ( '' !== $later && $free ) {
+			$availability = 'PreOrder';
+		} elseif ( 'open' === $status && $free ) {
 			$left         = isset( $d['left'] ) && is_numeric( $d['left'] ) ? (int) $d['left'] : null;
 			$availability = ( null !== $left && $left > 0 && $left <= 10 ) ? 'LimitedAvailability' : 'InStock';
 			if ( null !== $left && $left <= 0 ) {
@@ -328,8 +335,8 @@ function arv_rg_offers( $embed, $url ) {
 			unset( $offer['name'] );
 		}
 
-		if ( '' !== $opens && false !== strtotime( $opens ) ) {
-			$offer['validFrom'] = gmdate( 'c', strtotime( $opens ) );
+		if ( '' !== $from && false !== strtotime( $from ) ) {
+			$offer['validFrom'] = gmdate( 'c', strtotime( $from ) );
 		}
 
 		$until = arv_rg_price_valid_until( isset( $d['priceNoteTitle'] ) ? $d['priceNoteTitle'] : '' );
