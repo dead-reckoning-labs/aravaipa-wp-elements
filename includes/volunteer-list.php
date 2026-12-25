@@ -12,6 +12,9 @@
  *     expands a panel under the row and loads RaceGoat's own volunteer
  *     widget for that race into it on first open. RaceGoat pages refuse to
  *     be framed, so the widget is the inline form.
+ *   - Own link: a partner race that signs volunteers up somewhere else holds
+ *     that https address in its _arv_volunteer_url meta; the button opens it
+ *     in a new tab. RaceGoat wins when both exist.
  *   - Open soon: every other race says "Volunteer signups open soon", plain
  *     text with no link.
  *
@@ -89,25 +92,27 @@ function arv_vol_states() {
 }
 
 /**
- * Register the per-race meta field this list reads.
+ * Register the per-race meta fields this list reads.
  */
 function arv_vol_register_meta() {
 	if ( ! function_exists( 'register_post_meta' ) || ! defined( 'ARV_RACE_POST_TYPE' ) ) {
 		return;
 	}
 
-	register_post_meta(
-		ARV_RACE_POST_TYPE,
-		'_arv_division',
-		array(
-			'type'          => 'string',
-			'single'        => true,
-			'show_in_rest'  => true,
-			'auth_callback' => function () {
-				return current_user_can( 'edit_posts' );
-			},
-		)
-	);
+	foreach ( array( '_arv_division', '_arv_volunteer_url' ) as $key ) {
+		register_post_meta(
+			ARV_RACE_POST_TYPE,
+			$key,
+			array(
+				'type'          => 'string',
+				'single'        => true,
+				'show_in_rest'  => true,
+				'auth_callback' => function () {
+					return current_user_can( 'edit_posts' );
+				},
+			)
+		);
+	}
 }
 add_action( 'init', 'arv_vol_register_meta' );
 
@@ -283,7 +288,7 @@ function arv_vol_page_slug( $page ) {
 }
 
 /**
- * Upcoming store races with their post id and division meta.
+ * Upcoming store races with their post id, division and volunteer link meta.
  *
  * @return array
  */
@@ -309,6 +314,7 @@ function arv_vol_store_races() {
 		}
 		$race['post_id']       = (int) $post->ID;
 		$race['division_meta'] = (string) get_post_meta( $post->ID, '_arv_division', true );
+		$race['volunteer_url'] = (string) get_post_meta( $post->ID, '_arv_volunteer_url', true );
 		$races[]               = $race;
 	}
 
@@ -318,7 +324,7 @@ function arv_vol_store_races() {
 /**
  * Turn store races into list rows.
  *
- * @param array  $races Store race arrays plus post_id, division_meta.
+ * @param array  $races Store race arrays plus post_id, division_meta, volunteer_url.
  * @param string $today Y-m-d; races before it are left out.
  * @param int    $now   Unix time for the pre-launch guard.
  * @return array
@@ -362,6 +368,12 @@ function arv_vol_rows( $races, $today, $now ) {
 			$mode = 'racegoat';
 		}
 
+		// iVolunteer addresses are never linked: we left it in December 2026.
+		$link = isset( $race['volunteer_url'] ) ? trim( (string) $race['volunteer_url'] ) : '';
+		if ( 'soon' === $mode && preg_match( '#^https://#i', $link ) && false === stripos( $link, 'ivolunteer.com' ) ) {
+			$mode = 'link';
+		}
+
 		$rows[] = array(
 			'post_id'  => isset( $race['post_id'] ) ? (int) $race['post_id'] : 0,
 			'name'     => $name,
@@ -373,7 +385,7 @@ function arv_vol_rows( $races, $today, $now ) {
 			'page'     => isset( $race['page'] ) ? (string) $race['page'] : '',
 			'mode'     => $mode,
 			'rg_slug'  => 'racegoat' === $mode ? $slug : '',
-			'url'      => 'racegoat' === $mode ? 'https://racegoat.com/events/' . $slug . '/volunteer' : '',
+			'url'      => 'racegoat' === $mode ? 'https://racegoat.com/events/' . $slug . '/volunteer' : ( 'link' === $mode ? $link : '' ),
 		);
 	}
 
@@ -502,6 +514,8 @@ function arv_vol_render( $args = array() ) {
 			// A real link first, so the button still works with scripts off;
 			// the script turns it into the toggle for the inline panel.
 			$h .= '<a class="arv-vol__btn" href="' . esc_url( $row['url'] ) . '" target="_blank" rel="noopener" data-arv-vol-open="' . esc_attr( $pid ) . '" aria-controls="' . esc_attr( $pid ) . '" aria-expanded="false">Volunteer</a>';
+		} elseif ( 'link' === $row['mode'] ) {
+			$h .= '<a class="arv-vol__btn" href="' . esc_url( $row['url'] ) . '" target="_blank" rel="noopener">Volunteer</a>';
 		} else {
 			$h .= '<span class="arv-vol__soon">Volunteer signups open soon</span>';
 		}
