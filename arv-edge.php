@@ -596,6 +596,15 @@ $just = "Just | 2026-08-24 | August 24 | 50K | V | X, AZ | https://u.com/j | htt
 t('within grace, a finished race stays in the current month', strpos(arv_season_calendar_render(array('rows'=>$just,'grace'=>'5')),'August 2026')!==false);
 t('outside grace, it flips to next year',                    strpos(arv_season_calendar_render(array('rows'=>$just,'grace'=>'0')),'August 2027')!==false);
 t('grace is clamped rather than trusted', strpos(arv_season_calendar_render(array('rows'=>$just,'grace'=>'99999')),'August 2026')!==false);
+// Across The Years runs from December 28 to January 3: it keeps its month and its day while it is on and
+// for the grace after its last day, also over New Year. It read "December 2027, TBD" from its fourth day.
+$aty="Across The Years | 2026-12-28 | December 28-January 3 | 6 Day | V | Phoenix, AZ | https://u.com/a | https://a.com/aty | | 2027-01-03 | https://live.com/aty | | 1 | 0 | | \nSan Tan Scramble | 2027-01-09 | January 9 | 26K | V | Queen Creek, AZ | https://u.com/b | https://a.com/st | | | | | 1 | 0 | | ";
+$NOW_WAS=$GLOBALS['NOW'];
+foreach(array('2026-12-29','2026-12-31','2027-01-01','2027-01-03','2027-01-05') as $day){ $GLOBALS['NOW']=$day; $r=arv_season_calendar_render(array('rows'=>$aty));
+	t("$day: a race over New Year stays on top in December 2026 with its day", strpos($r,'December 2026')!==false && strpos($r,'December 2026')<strpos($r,'January 2027') && strpos($r,'December 2027')===false && strpos($r,'__day-num">28')!==false); }
+$GLOBALS['NOW']='2027-01-06'; t('after its last day and the grace it flips to next year', strpos(arv_season_calendar_render(array('rows'=>$aty)),'December 2027')!==false);
+$GLOBALS['NOW']='2027-01-01'; t('a one day race of December 31 keeps its grace on January 1', strpos(arv_season_calendar_render(array('rows'=>'Last Day Run | 2026-12-31 | December 31 | 5K | V | Phoenix, AZ | https://u.com/a | | | | | | 1 | 0 | | ')),'December 2026')!==false);
+$GLOBALS['NOW']=$NOW_WAS;
 
 // Feb 29 is not a date in 2027. It must not silently become March.
 $leap = "Leap | 2028-02-29 | February 29 | 50K | V | X, AZ | https://u.com/l | https://a.com/l |  |  |  |  | 1 | 0";

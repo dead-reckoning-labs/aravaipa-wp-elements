@@ -259,13 +259,24 @@ function arv_season_calendar_builder() {
  * @param string $today Y-m-d in site time.
  * @param int    $grace Days a just-finished race keeps its place before
  *                      flipping to next year.
- * @return int Days until the next occurrence, 0 or more.
+ * @param string $end   Y-m-d of the last day, '' for a one day race.
+ * @return int Days until the next occurrence. 0 or less while the race is on
+ *             or within its grace: the days since its first day.
  */
-function arv_season_calendar_days_until( $iso, $today, $grace = 2 ) {
+function arv_season_calendar_days_until( $iso, $today, $grace = 2, $end = '' ) {
 	$month = (int) substr( $iso, 5, 2 );
 	$day   = (int) substr( $iso, 8, 2 );
 	$now   = strtotime( $today . ' 00:00:00 UTC' );
 	$year  = (int) gmdate( 'Y', $now );
+
+	// On right now, or just finished: the row's own date is the real one. The
+	// grace counts from the last day, and none of it stops at New Year.
+	$first = strtotime( $iso . ' 00:00:00 UTC' );
+	$last  = strtotime( ( '' !== $end ? $end : $iso ) . ' 00:00:00 UTC' );
+
+	if ( $first <= $now && $now <= $last + $grace * DAY_IN_SECONDS ) {
+		return (int) floor( ( $first - $now ) / DAY_IN_SECONDS );
+	}
 
 	// Feb 29 in a non-leap year is not a date. Nudging to the 28th keeps the
 	// race in roughly the right place instead of letting mktime silently roll
@@ -298,10 +309,11 @@ function arv_season_calendar_days_until( $iso, $today, $grace = 2 ) {
  * @param string $iso
  * @param string $today
  * @param int    $grace
+ * @param string $end
  * @return string e.g. "September 2026"
  */
-function arv_season_calendar_bucket( $iso, $today, $grace = 2 ) {
-	$days = arv_season_calendar_days_until( $iso, $today, $grace );
+function arv_season_calendar_bucket( $iso, $today, $grace = 2, $end = '' ) {
+	$days = arv_season_calendar_days_until( $iso, $today, $grace, $end );
 	$when = strtotime( $today . ' 00:00:00 UTC' ) + ( $days * DAY_IN_SECONDS );
 
 	return gmdate( 'F Y', $when );
@@ -333,7 +345,7 @@ function arv_season_calendar_row( $race, $today, $grace = 2 ) {
 	// nobody has scheduled: exactly the mistake the `guessed` column exists
 	// to prevent, arriving from the other direction as time passes rather
 	// than at generation time. Recomputed here so it self-corrects.
-	$rolled  = gmdate( 'Y', strtotime( $today . ' 00:00:00 UTC' ) + ( arv_season_calendar_days_until( $race['iso'], $today, $grace ) * DAY_IN_SECONDS ) )
+	$rolled  = gmdate( 'Y', strtotime( $today . ' 00:00:00 UTC' ) + ( arv_season_calendar_days_until( $race['iso'], $today, $grace, $race['end'] ) * DAY_IN_SECONDS ) )
 		!== substr( $race['iso'], 0, 4 );
 	$show_day = ! $race['guessed'] && ! $rolled;
 
@@ -738,8 +750,8 @@ function arv_season_calendar_render( $data ) {
 	usort(
 		$races,
 		function ( $a, $b ) use ( $today, $grace ) {
-			$da = arv_season_calendar_days_until( $a['iso'], $today, $grace );
-			$db = arv_season_calendar_days_until( $b['iso'], $today, $grace );
+			$da = arv_season_calendar_days_until( $a['iso'], $today, $grace, $a['end'] );
+			$db = arv_season_calendar_days_until( $b['iso'], $today, $grace, $b['end'] );
 			if ( $da === $db ) {
 				// Same day: settle it by name so the order does not wobble
 				// between page loads for no visible reason.
@@ -751,7 +763,7 @@ function arv_season_calendar_render( $data ) {
 
 	$buckets = array();
 	foreach ( $races as $race ) {
-		$label = arv_season_calendar_bucket( $race['iso'], $today, $grace );
+		$label = arv_season_calendar_bucket( $race['iso'], $today, $grace, $race['end'] );
 		if ( ! isset( $buckets[ $label ] ) ) {
 			$buckets[ $label ] = array();
 		}
