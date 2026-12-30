@@ -207,11 +207,16 @@ function arv_athlete_results_name_from_url( $url ) {
 /**
  * Rebuild every athlete's season results. Runs on a daily cron.
  *
- * @param int|null $year Defaults to the current season.
+ * With no year given an athlete gets this year's finishes, or last year's until
+ * the first one of the new year: on January 1 nobody has a finish yet.
+ *
+ * @param int|null $year Only this year. Defaults to the latest season.
  * @return array{matched: int, skipped: array, races: int}
  */
 function arv_athlete_results_rebuild( $year = null ) {
-	if ( null === $year ) {
+	$latest = null === $year;
+
+	if ( $latest ) {
 		$year = (int) current_time( 'Y' );
 	}
 
@@ -266,6 +271,10 @@ function arv_athlete_results_rebuild( $year = null ) {
 
 		$season = arv_athlete_results_season( $person, $year );
 
+		if ( empty( $season ) && $latest ) {
+			$season = arv_athlete_results_season( $person, $year - 1 );
+		}
+
 		if ( empty( $season ) ) {
 			continue;
 		}
@@ -301,7 +310,8 @@ function arv_athlete_profile_season_results_markup( $athlete ) {
 		return '';
 	}
 
-	$year = (int) current_time( 'Y' );
+	// The year of the finishes themselves, not today's: they stay over New Year.
+	$year = (int) substr( $mapping[ $athlete['id'] ][0]['iso'], 0, 4 );
 
 	$out = '<div class="arv-athlete__season">'
 		. '<h2>' . esc_html( sprintf( __( '%d Results', 'aravaipa-elements' ), $year ) ) . '</h2>'
@@ -401,15 +411,10 @@ function arv_athlete_results_admin_screen() {
 
 	$mapping = get_option( ARV_ATHLETE_RESULTS_OPTION, array() );
 	$skipped = get_option( ARV_ATHLETE_RESULTS_SKIPPED, array() );
-	$year    = (int) current_time( 'Y' );
 
 	echo '<div class="wrap"><h1>' . esc_html__( 'Season Results', 'aravaipa-elements' ) . '</h1>';
 	echo '<p>' . esc_html(
-		sprintf(
-			/* translators: %d: the current year. */
-			__( 'Reads each athlete\'s UltraSignup history and keeps their %d finishes on their profile. Runs automatically once a day; use this to run it now.', 'aravaipa-elements' ),
-			$year
-		)
+		__( 'Reads each athlete\'s UltraSignup history and keeps the finishes of their latest season on their profile. Runs automatically once a day; use this to run it now.', 'aravaipa-elements' )
 	) . '</p>';
 
 	echo '<form method="post">';
@@ -417,7 +422,7 @@ function arv_athlete_results_admin_screen() {
 	submit_button( __( 'Rebuild now', 'aravaipa-elements' ), 'primary', 'arv_rebuild' );
 	echo '</form>';
 
-	echo '<table class="widefat"><thead><tr><th>Athlete</th><th>' . esc_html( $year ) . ' results</th></tr></thead><tbody>';
+	echo '<table class="widefat"><thead><tr><th>Athlete</th><th>Results</th></tr></thead><tbody>';
 	foreach ( $mapping as $post_id => $races ) {
 		$list = implode(
 			', ',
