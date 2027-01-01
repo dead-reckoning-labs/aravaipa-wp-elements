@@ -901,7 +901,8 @@ function arv_races_card( $race, $today, $opts = array() ) {
 	// column either way.
 	$html .= '</div>';
 
-	$html .= '<div class="arv-races__actions">';
+	$second = 'live' === $action['phase'] ? arv_race_second_board( $race ) : array();
+	$html  .= '<div class="arv-races__actions' . ( $second ? ' arv-races__actions--two-boards' : '' ) . '">';
 	if ( '' === $action['url'] && '' !== $action['label'] ) {
 		// Nowhere to send anyone, but the slot still has something worth
 		// saying. A span, not a disabled link: there is no destination,
@@ -918,6 +919,10 @@ function arv_races_card( $race, $today, $opts = array() ) {
 		// windows.
 		$html .= '<a class="arv-races__cta arv-races__cta--' . esc_attr( $action['phase'] ) . '" href="' . esc_url( $action['url'] ) . '"'
 			. arv_races_link_target( $action['url'] ) . arv_link_aria_label( $primary_label, $race['name'] ) . '>' . esc_html( $primary_label ) . '</a>';
+	}
+	if ( $second ) {
+		$html .= '<a class="arv-races__cta arv-races__cta--live" href="' . esc_url( $second['url'] ) . '"'
+			. arv_races_link_target( $second['url'] ) . arv_link_aria_label( $second['label'], $race['name'] ) . '>' . esc_html( $second['label'] ) . '</a>';
 	}
 	if ( '' !== $card_url ) {
 		// Always present, and always the secondary of the pair, so the

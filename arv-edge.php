@@ -911,6 +911,16 @@ t('overlay > 1 clamped', strpos(arv_race_hero_render(array('overlay'=>'9','image
 t('negative overlay clamped', strpos(arv_race_hero_render(array('overlay'=>'-4','image'=>'https://x/y.jpg','race_name'=>'R')),'--arv-overlay:0;')!==false);
 t('no cta when url empty', strpos(arv_race_hero_render(array('race_name'=>'R','cta_label'=>'Register','cta_url'=>'')),'__cta')===false);
 
+echo "second live board:\n";
+$aty = "Across The Years | 2027-01-03 | Dec 28-Jan 3 | 6 Day | V | P, AZ | https://ultrasignup.com/register.aspx?did=5 | https://a.com/aty/ |  |  | %s |  | 2026-12-28";
+$lps = function($url) use ($aty){ return arv_upcoming_races_render(array('rows'=>sprintf($aty,$url))); };
+$GLOBALS['NOW']='2026-12-31';
+t('LPS Results beside Live Results while ATY is on', strpos($lps('https://my.raceresult.com/439965'),'href="https://my.raceresult.com/439966/results"')!==false);
+t('no second button on another board', strpos($lps('https://my.raceresult.com/500000'),'LPS Results')===false);
+$GLOBALS['NOW']='2027-01-05';
+t('gone once the race is over', strpos($lps('https://my.raceresult.com/439965'),'LPS Results')===false);
+$GLOBALS['NOW']='2026-08-29';
+
 echo "partner tier + toggle:\n";
 t('bad tier falls back to supporting', strpos(arv_partner_grid_render(array('rows'=>"A | https://x/l.png | | bogus")),'item--supporting')!==false);
 t('logo-less partner skipped', arv_partner_grid_render(array('rows'=>"A |  | https://x"))==='');

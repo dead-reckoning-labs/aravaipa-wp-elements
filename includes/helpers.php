@@ -416,6 +416,28 @@ function arv_race_presented_by( $race ) {
 }
 
 /**
+ * A second live board for a race that is timed as two events.
+ *
+ * Keyed by the first board's url, which changes every year, so a button
+ * never carries over to the next edition.
+ *
+ * @param array $race Race array.
+ * @return array {label, url}, or an empty array.
+ */
+function arv_race_second_board( $race ) {
+	$boards = array(
+		// Last Person Standing is its own RaceResult event.
+		'https://my.raceresult.com/439965' => array(
+			'label' => __( 'LPS Results', 'aravaipa-elements' ),
+			'url'   => 'https://my.raceresult.com/439966/results',
+		),
+	);
+	$live = isset( $race['live'] ) ? $race['live'] : '';
+
+	return isset( $boards[ $live ] ) ? $boards[ $live ] : array();
+}
+
+/**
  * Waitlist link for a race that has sold out, keyed by name.
  *
  * Not derivable from anything already in a row, but it is derivable from
