@@ -1493,6 +1493,15 @@
 	padding: 0 1.2rem 1.2rem;
 }
 
+/* A race with a second live board: both boards on one line, details below. */
+.arv-races__actions--two-boards {
+	flex-wrap: wrap;
+}
+
+.arv-races__actions--two-boards .arv-races__details {
+	grid-column: 1 / -1;
+}
+
 .arv-races__cta,
 .arv-races__cta:link,
 .arv-races__cta:visited {
