@@ -44,7 +44,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { raceMatcherWithTies } from './lib/race-match.mjs';
 import { ACCOUNTS, smugmugApi, walkAccount } from './lib/smugmug.mjs';
-import { matchNames, planIngest, urlKey, urlPresent } from './lib/photo-ingest.mjs';
+import { markDeadLinks, matchNames, planIngest, urlKey, urlPresent } from './lib/photo-ingest.mjs';
 
 const HERE = dirname( fileURLToPath( import.meta.url ) );
 
@@ -151,6 +151,10 @@ try {
 
 	// 3. The plan.
 	const plan = planIngest( { discovered, context, max: MAX } );
+	// A browser's name: SmugMug answers 403 to anything that looks automated.
+	await markDeadLinks( plan.review, ( url ) =>
+		fetch( url, { headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0 Safari/537.36' }, signal: AbortSignal.timeout( 15_000 ) } ).then( ( r ) => r.status, () => 0 )
+	);
 	summary.present = plan.present.length;
 	summary.review = plan.review;
 	summary.agreement = { agree: plan.agreement.agree, disagree: plan.agreement.disagree };
