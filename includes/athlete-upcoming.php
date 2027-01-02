@@ -179,7 +179,7 @@ function arv_athlete_match_entrant( $athlete, $entrants ) {
 }
 
 /**
- * Rebuild the whole athlete-to-race mapping. Runs on a daily cron.
+ * Rebuild the whole athlete-to-race mapping. Nothing calls it since 0.108.10.
  *
  * Scoped to confirmed races in the next six months rather than everything
  * on file: most of the 87 "upcoming" races on this site are unconfirmed
@@ -281,7 +281,8 @@ function arv_athlete_upcoming_rebuild() {
 }
 
 /**
- * An athlete's upcoming races, read from the last rebuild. No live request:
+ * An athlete's upcoming races, read from the last rebuild, without the ones
+ * that are over. No live request:
  * see the file header for why this has to be a cached read.
  *
  * @param int $post_id
@@ -290,7 +291,12 @@ function arv_athlete_upcoming_rebuild() {
 function arv_athlete_upcoming_races( $post_id ) {
 	$mapping = get_option( ARV_ATHLETE_UPCOMING_OPTION, array() );
 
-	return isset( $mapping[ $post_id ] ) ? $mapping[ $post_id ] : array();
+	$today   = current_time( 'Y-m-d' );
+
+	return array_values( array_filter(
+		isset( $mapping[ $post_id ] ) ? $mapping[ $post_id ] : array(),
+		function ( $race ) use ( $today ) { return $race['iso'] >= $today; }
+	) );
 }
 
 /**
@@ -324,15 +330,15 @@ function arv_athlete_profile_upcoming_markup( $athlete ) {
 }
 
 /**
- * Daily cron registration.
+ * No cron: we do not ask UltraSignup (2026-10-28). Takes off the daily run
+ * that versions before 0.108.10 scheduled. Profiles keep what is stored.
  */
-function arv_athlete_upcoming_cron_schedule() {
-	if ( ! wp_next_scheduled( 'arv_athlete_upcoming_cron' ) ) {
-		wp_schedule_event( time(), 'daily', 'arv_athlete_upcoming_cron' );
+function arv_athlete_upcoming_cron_off() {
+	if ( wp_next_scheduled( 'arv_athlete_upcoming_cron' ) ) {
+		wp_clear_scheduled_hook( 'arv_athlete_upcoming_cron' );
 	}
 }
-add_action( 'init', 'arv_athlete_upcoming_cron_schedule' );
-add_action( 'arv_athlete_upcoming_cron', 'arv_athlete_upcoming_rebuild' );
+add_action( 'init', 'arv_athlete_upcoming_cron_off' );
 
 /**
  * Leave no scheduled event running for a plugin that is no longer active.
@@ -343,8 +349,7 @@ function arv_athlete_upcoming_deactivate() {
 register_deactivation_hook( ARV_ELEMENTS_PATH . 'aravaipa-elements.php', 'arv_athlete_upcoming_deactivate' );
 
 /**
- * A manual rebuild button under Athletes, for confirming this works without
- * waiting for tomorrow's cron.
+ * What is stored, under Athletes.
  */
 function arv_athlete_upcoming_admin_menu() {
 	add_submenu_page(
@@ -363,25 +368,10 @@ function arv_athlete_upcoming_admin_screen() {
 		return;
 	}
 
-	if ( isset( $_POST['arv_rebuild'] ) && check_admin_referer( 'arv_athlete_upcoming_rebuild' ) ) {
-		$start = microtime( true );
-		arv_athlete_upcoming_rebuild();
-		$elapsed = round( microtime( true ) - $start, 1 );
-		printf(
-			'<div class="notice notice-success"><p>%s</p></div>',
-			esc_html( sprintf( 'Rebuilt in %s seconds.', $elapsed ) )
-		);
-	}
-
 	$mapping = get_option( ARV_ATHLETE_UPCOMING_OPTION, array() );
 
 	echo '<div class="wrap"><h1>' . esc_html__( 'Upcoming Races', 'aravaipa-elements' ) . '</h1>';
-	echo '<p>' . esc_html__( 'Matches confirmed races in the next 6 months against UltraSignup entrant lists. Runs automatically once a day; use this to run it now.', 'aravaipa-elements' ) . '</p>';
-
-	echo '<form method="post">';
-	wp_nonce_field( 'arv_athlete_upcoming_rebuild' );
-	submit_button( __( 'Rebuild now', 'aravaipa-elements' ), 'primary', 'arv_rebuild' );
-	echo '</form>';
+	echo '<p>' . esc_html__( 'The last match against UltraSignup entrant lists. Not updated any more.', 'aravaipa-elements' ) . '</p>';
 
 	printf( '<p>%s</p>', esc_html( sprintf( '%d athletes currently have an upcoming race matched.', count( $mapping ) ) ) );
 

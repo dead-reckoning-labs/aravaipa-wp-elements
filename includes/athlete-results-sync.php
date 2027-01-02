@@ -205,7 +205,7 @@ function arv_athlete_results_name_from_url( $url ) {
 }
 
 /**
- * Rebuild every athlete's season results. Runs on a daily cron.
+ * Rebuild every athlete's season results. Nothing calls it since 0.108.10.
  *
  * With no year given an athlete gets this year's finishes, or last year's until
  * the first one of the new year: on January 1 nobody has a finish yet.
@@ -353,16 +353,15 @@ function arv_athlete_results_ordinal( $n ) {
 }
 
 /**
- * Daily cron, offset from the upcoming-races rebuild so the two are not
- * hammering UltraSignup in the same minute.
+ * No cron: we do not ask UltraSignup (2026-10-28). Takes off the daily run
+ * that versions before 0.108.10 scheduled. Profiles keep what is stored.
  */
-function arv_athlete_results_cron_schedule() {
-	if ( ! wp_next_scheduled( 'arv_athlete_results_cron' ) ) {
-		wp_schedule_event( strtotime( 'tomorrow 4:30am' ), 'daily', 'arv_athlete_results_cron' );
+function arv_athlete_results_cron_off() {
+	if ( wp_next_scheduled( 'arv_athlete_results_cron' ) ) {
+		wp_clear_scheduled_hook( 'arv_athlete_results_cron' );
 	}
 }
-add_action( 'init', 'arv_athlete_results_cron_schedule' );
-add_action( 'arv_athlete_results_cron', 'arv_athlete_results_rebuild' );
+add_action( 'init', 'arv_athlete_results_cron_off' );
 
 function arv_athlete_results_deactivate() {
 	wp_clear_scheduled_hook( 'arv_athlete_results_cron' );
@@ -370,10 +369,7 @@ function arv_athlete_results_deactivate() {
 register_deactivation_hook( ARV_ELEMENTS_PATH . 'aravaipa-elements.php', 'arv_athlete_results_deactivate' );
 
 /**
- * A manual rebuild button under Athletes, which also lists who was skipped
- * for being ambiguous. That list is the point of the screen: it is the only
- * place the gaps are visible, and each one is fixed by putting the right
- * participant id on the athlete.
+ * What is stored, and who was skipped for being ambiguous.
  */
 function arv_athlete_results_admin_menu() {
 	add_submenu_page(
@@ -392,35 +388,13 @@ function arv_athlete_results_admin_screen() {
 		return;
 	}
 
-	if ( isset( $_POST['arv_rebuild'] ) && check_admin_referer( 'arv_athlete_results_rebuild' ) ) {
-		$start  = microtime( true );
-		$report = arv_athlete_results_rebuild();
-		printf(
-			'<div class="notice notice-success"><p>%s</p></div>',
-			esc_html(
-				sprintf(
-					'Rebuilt in %s seconds: %d athletes, %d results, %d skipped as ambiguous.',
-					round( microtime( true ) - $start, 1 ),
-					$report['matched'],
-					$report['races'],
-					count( $report['skipped'] )
-				)
-			)
-		);
-	}
-
 	$mapping = get_option( ARV_ATHLETE_RESULTS_OPTION, array() );
 	$skipped = get_option( ARV_ATHLETE_RESULTS_SKIPPED, array() );
 
 	echo '<div class="wrap"><h1>' . esc_html__( 'Season Results', 'aravaipa-elements' ) . '</h1>';
 	echo '<p>' . esc_html(
-		__( 'Reads each athlete\'s UltraSignup history and keeps the finishes of their latest season on their profile. Runs automatically once a day; use this to run it now.', 'aravaipa-elements' )
+		__( 'The last results read from UltraSignup. Not updated any more.', 'aravaipa-elements' )
 	) . '</p>';
-
-	echo '<form method="post">';
-	wp_nonce_field( 'arv_athlete_results_rebuild' );
-	submit_button( __( 'Rebuild now', 'aravaipa-elements' ), 'primary', 'arv_rebuild' );
-	echo '</form>';
 
 	echo '<table class="widefat"><thead><tr><th>Athlete</th><th>Results</th></tr></thead><tbody>';
 	foreach ( $mapping as $post_id => $races ) {
@@ -439,7 +413,7 @@ function arv_athlete_results_admin_screen() {
 
 	if ( ! empty( $skipped ) ) {
 		echo '<h2>' . esc_html__( 'Skipped as ambiguous', 'aravaipa-elements' ) . '</h2>';
-		echo '<p>' . esc_html__( 'UltraSignup returned more than one runner with this name and the athlete has no participant ID on file, so there is no way to tell which one they are. Put the right ID on the athlete and these fill in on the next rebuild.', 'aravaipa-elements' ) . '</p>';
+		echo '<p>' . esc_html__( 'UltraSignup returned more than one runner with this name and the athlete has no participant ID on file, so there is no way to tell which one they are.', 'aravaipa-elements' ) . '</p>';
 		echo '<table class="widefat"><thead><tr><th>Athlete</th><th>Runners with that name</th></tr></thead><tbody>';
 		foreach ( $skipped as $name => $count ) {
 			printf( '<tr><td>%s</td><td>%s</td></tr>', esc_html( $name ), esc_html( $count ) );
