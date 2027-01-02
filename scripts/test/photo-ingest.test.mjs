@@ -9,7 +9,7 @@
  *
  *   bun scripts/test/photo-ingest.test.mjs
  */
-import { planIngest, urlKey, urlPresent, cardName, folderSignature } from '../lib/photo-ingest.mjs';
+import { markDeadLinks, planIngest, urlKey, urlPresent, cardName, folderSignature } from '../lib/photo-ingest.mjs';
 import { raceMatcherWithTies, raceMatcher } from '../lib/race-match.mjs';
 import { isContainer, isPublic } from '../lib/smugmug.mjs';
 
@@ -112,6 +112,15 @@ t( 'a race with no card goes to review', 0 === p.add.length && /no card/.test( p
 
 p = planIngest( { discovered: [ g( 'Sinister Night Runs', 2026, 'https://aravaipa.smugmug.com/2026-Events/Sinister-Night-Runs-2', 'Sinister Night Runs 2' ) ], context } );
 t( 'second gallery, same card, year and photographer goes to review', 0 === p.add.length && /already has/.test( p.review[ 0 ]?.why ) );
+
+const moved = async ( code ) => {
+	const { review } = planIngest( { discovered: [ g( 'Sinister Night Runs', 2026, 'https://aravaipa.smugmug.com/2026-Events/Sinister-Night-Runs-2', 'Sinister Night Runs 2' ) ], context } );
+	const asked = [];
+	await markDeadLinks( review, async ( url ) => ( asked.push( url ), code ) );
+	return { why: review[ 0 ].why, asked };
+};
+t( 'the card\'s old gallery is 404: the link is dead, new one found', /^link is dead, new one found: .*Sinister-Night-Runs-2$/.test( ( await moved( 404 ) ).why ) && 1 === ( await moved( 404 ) ).asked.length );
+for ( const code of [ 200, 403, 503, 0 ] ) t( `the old gallery answers ${ code }: still a second gallery`, /already has/.test( ( await moved( code ) ).why ) );
 
 p = planIngest( {
 	discovered: [

@@ -245,8 +245,10 @@ export function planIngest( { discovered, context, max = 15 } ) {
 		const cards = cardsByKey.get( r.key );
 		const name = cardName( cards );
 
-		if ( cards.some( ( c ) => c.year === g.year && c.by === g.by ) ) {
-			review.push( { ...where, race: name, year: g.year, by: g.by, why: `card already has a ${ g.by } gallery for ${ g.year }` } );
+		const old = cards.filter( ( c ) => c.year === g.year && c.by === g.by ).map( ( c ) => c.url );
+
+		if ( old.length ) {
+			review.push( { ...where, race: name, year: g.year, by: g.by, why: `card already has a ${ g.by } gallery for ${ g.year }`, old } );
 			continue;
 		}
 
@@ -275,4 +277,20 @@ export function planIngest( { discovered, context, max = 15 } ) {
 	}
 
 	return { add: clean, review, present, agreement };
+}
+
+/**
+ * A photographer who moves a gallery leaves its card with a dead link, and
+ * the new gallery looks like a second one. Open the old links: when every
+ * one answers 404 the item says so. Any other answer changes nothing.
+ *
+ * @param {object[]} review From planIngest().
+ * @param {(url: string) => Promise<number>} status HTTP status of a page, 0 for no answer.
+ */
+export async function markDeadLinks( review, status ) {
+	for ( const r of review.filter( ( x ) => x.old ) ) {
+		const codes = await Promise.all( r.old.map( status ) );
+
+		if ( codes.every( ( c ) => 404 === c ) ) r.why = `link is dead, new one found: ${ r.old.join( ', ' ) } is now ${ r.url }`;
+	}
 }
