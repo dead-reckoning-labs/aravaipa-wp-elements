@@ -151,9 +151,8 @@ try {
 
 	// 3. The plan.
 	const plan = planIngest( { discovered, context, max: MAX } );
-	// A browser's name: SmugMug answers 403 to anything that looks automated.
 	await markDeadLinks( plan.review, ( url ) =>
-		fetch( url, { headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0 Safari/537.36' }, signal: AbortSignal.timeout( 15_000 ) } ).then( ( r ) => r.status, () => 0 )
+		fetch( url, { headers: { 'User-Agent': 'aravaipa-photo-ingest' }, signal: AbortSignal.timeout( 15_000 ) } ).then( ( r ) => r.status, () => 0 )
 	);
 	summary.present = plan.present.length;
 	summary.review = plan.review;
